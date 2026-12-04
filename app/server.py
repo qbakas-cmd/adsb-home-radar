@@ -46,13 +46,20 @@ def collect():
         except Exception as e:
             status.update(error=type(e).__name__)
         time.sleep(10)
+HTML="<!doctype html><html lang=\"pl\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>ADS-B Home Radar Alpha</title><style>body{background:#07141e;color:#d9eef4;font:16px system-ui;margin:0;padding:24px}main{max-width:1000px;margin:auto}h1{color:#65dfdc}section{background:#102632;border:1px solid #284956;border-radius:12px;padding:20px;margin:16px 0}#count{font-size:48px;color:#65dfdc}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:9px;border-bottom:1px solid #284956}.bar{height:12px;background:#48b9b9;border-radius:4px}small{color:#9ab8c5}#status{color:#65dfdc}</style><main><small>QBAKAS / APP V1 ALPHA</small><h1>Flight Analytics</h1><section><div id=\"status\">Łączenie…</div><div id=\"count\">—</div><small>Unikalne ICAO dzisiaj</small></section><section><h2>Aktywność dzienna</h2><div id=\"days\"></div></section><section><h2>Ostatnie obserwacje</h2><table><thead><tr><th>ICAO</th><th>Callsign</th><th>Max ft</th><th>Max kt</th></tr></thead><tbody id=\"planes\"></tbody></table></section></main><script>async function refresh(){try{const [h,d,p]=await Promise.all(['/health','/api/days','/api/aircraft'].map(async u=>{let r=await fetch(u);if(!r.ok)throw Error(r.status);return r.json()}));document.getElementById('status').textContent=h.error?'Błąd: '+h.error:'Kolektor online';document.getElementById('count').textContent=d[0]?.aircraft??0;const days=document.getElementById('days');days.replaceChildren();let max=Math.max(1,...d.map(x=>x.aircraft));for(let x of d.slice(0,14)){let label=document.createElement('p');label.textContent=x.day+' · '+x.aircraft;let bar=document.createElement('div');bar.className='bar';bar.style.width=(100*x.aircraft/max)+'%';days.append(label,bar)}let body=document.getElementById('planes');body.replaceChildren();for(let x of p){let tr=document.createElement('tr');for(let k of ['hex','callsign','max_alt_ft','max_speed_kt']){let td=document.createElement('td');td.textContent=x[k]??'—';tr.append(td)}body.append(tr)}}catch(e){document.getElementById('status').textContent='Brak połączenia z API'}}refresh();setInterval(refresh,15000);</script></html>"
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path=="/":
+            body=HTML.encode("utf-8")
+            self.send_response(200);self.send_header("Content-Type","text/html; charset=utf-8");self.end_headers();self.wfile.write(body);return
         if self.path=="/health":
             result=dict(status)
         elif self.path=="/api/days":
             with connect() as db:
                 result=[dict(r) for r in db.execute("SELECT day,count(*) AS aircraft FROM daily GROUP BY day ORDER BY day DESC LIMIT 90")]
+        elif self.path=="/api/aircraft":
+            with connect() as db:
+                result=[dict(r) for r in db.execute("SELECT * FROM daily ORDER BY last DESC LIMIT 100")]
         else:
             self.send_error(404);return
         body=json.dumps(result).encode()
