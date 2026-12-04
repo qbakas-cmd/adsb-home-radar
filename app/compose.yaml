@@ -1,0 +1,21 @@
+services:
+  radar-history:
+    build: .
+    restart: unless-stopped
+    environment:
+      RADAR_FEED: ${RADAR_FEED:-http://tar1090/data/aircraft.json}
+      TZ: ${TZ:-Europe/Warsaw}
+    volumes:
+      - radar-history:/data
+    ports:
+      - "127.0.0.1:8090:8090"
+    networks:
+      - receiver
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+networks:
+  receiver:
+    external: true
+    name: ${RADAR_NETWORK:-adsb_adsb-net}
+volumes:
+  radar-history:
