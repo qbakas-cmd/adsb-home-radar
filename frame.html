@@ -129,27 +129,34 @@
 </style><style id="mobileRadarLayout">
 @media (max-width: 700px) and (orientation: portrait) {
  html,body{overflow:auto;height:auto;min-height:100%;overscroll-behavior-y:contain}
- body{position:relative;display:flex;flex-direction:column;min-height:100dvh;padding:12px;box-sizing:border-box;gap:12px;background:#06131d}
- #bigradar{position:relative;inset:auto;order:2;overflow:hidden;border-radius:16px;padding:12px 0;box-sizing:border-box}
- #radarHud{position:relative;inset:auto;padding:0 12px 8px}
- #radarMark{width:30px;height:30px;font-size:20px;flex:none}
- #radarName{font-size:16px;letter-spacing:.08em}
- #radarSub{font-size:9px;letter-spacing:.08em}
- #bigradar #brsvg{position:relative;inset:auto;width:100%;height:auto;aspect-ratio:206/210;display:block}
- #radarFoot{position:relative;inset:auto;max-width:none;padding:8px 12px;font-size:11px;line-height:2}
+ body[style*="brightness"]{filter:none!important}
+ body.mobileNight{background:#040d15}
+ body.mobileNight #bigradar,body.mobileNight #viewbar,body.mobileNight #observebar,body.mobileNight #alertControl{opacity:.82}
+ body{position:relative;display:flex;flex-direction:column;min-height:100dvh;padding:6px 6px max(6px,env(safe-area-inset-bottom));box-sizing:border-box;gap:5px;background:#06131d}
+ #bigradar{position:relative;inset:auto;order:2;overflow:hidden;border-radius:16px;padding:5px 0;box-sizing:border-box}
+ #radarHud{position:relative;inset:auto;padding:0 8px 2px}
+ #radarMark{width:25px;height:25px;font-size:17px;flex:none}
+ #radarName{font-size:14px;letter-spacing:.06em}
+ #radarSub{font-size:8px;letter-spacing:.06em}
+ #bigradar #brsvg{position:relative;inset:auto;width:100%;height:min(calc(100vw - 12px),max(190px,calc(100dvh - 260px)));display:block}
+ #radarFoot{position:relative;inset:auto;max-width:none;padding:3px 8px;font-size:10px;line-height:1.5}
  #radarLive{font-size:10px;padding:4px 8px}
- #brzoom{position:relative;inset:auto;transform:none;flex-direction:row;justify-content:center;gap:16px;margin:8px 0}
+ #brzoom{position:relative;inset:auto;transform:none;flex-direction:row;justify-content:center;gap:12px;margin:3px 0}
  #brzoom .zb{width:44px;height:44px;line-height:42px;font-size:26px}
  #brkm{font-size:14px}
- #bralt{position:relative;inset:auto;width:auto;display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;padding:8px 16px;font-size:12px}
+ #bralt{position:relative;inset:auto;width:auto;display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;padding:3px 12px;font-size:11px}
  #viewbar{position:relative;inset:auto;transform:none;order:1;flex-wrap:wrap;justify-content:center;gap:6px!important}
- #viewbar .pill{height:42px;font-size:12px!important;padding:0 9px!important}
+ #viewbar .pill{height:36px;font-size:11px!important;padding:0 6px!important}
  #viewbar img.navIcon{width:16px!important;height:16px!important;min-width:16px!important;flex-basis:16px!important}
  #observebar{position:relative;inset:auto;transform:none;order:3;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
- #observebar .pill{height:64px;min-width:0;flex-direction:column;justify-content:center;gap:5px;font-size:12px;padding:5px}
- #observebar img.navIcon{width:23px!important;height:23px!important;flex-basis:23px!important}
- #alertControl{position:relative;inset:auto;order:4;display:flex;align-items:center;justify-content:space-between;font-size:13px;padding:8px 12px}
- #alertRange{min-height:44px;font-size:16px}
+ #observebar .pill{height:48px;min-width:0;flex-direction:column;justify-content:center;gap:2px;font-size:11px;padding:3px}
+ #observebar img.navIcon{width:19px!important;height:19px!important;flex-basis:19px!important}
+ #alertControl{position:relative;inset:auto;order:4;display:flex;align-items:center;justify-content:space-between;font-size:12px;padding:0 8px}
+ #alertRange{min-height:36px;font-size:16px}
+ #viewbar #statsbtn b{font-size:1.05em}
+ #brsvg text{font-weight:500}
+ #idleScreen{position:fixed;inset:0}
+ body.mobileNight #idleScreen{background:#02070b}
  #card,#history,#labPanel,#radarSettings,#stats{position:fixed!important;inset:0!important;overflow:auto!important;padding:16px!important;font-size:15px!important;box-sizing:border-box;overscroll-behavior:contain}
  #card #left{max-width:none;padding-top:12px}
  #card #close{position:sticky;top:0;right:auto;float:right;font-size:15px;padding:12px;z-index:2}
@@ -374,6 +381,7 @@ function isNight() {
 var nightNow = null;
 function applyNight() { if(typeof themeNames!=="undefined"&&themeNames)themeApply();
   var n = isNight();
+  document.body.classList.toggle("mobileNight",n);
   if (n === nightNow) return;
   nightNow = n;
   document.body.style.filter = n ? "brightness(" + NIGHT_DIM + ")" : "none";
