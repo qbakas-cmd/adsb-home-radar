@@ -104,6 +104,18 @@
 #photoViewer button{background:#123047;color:white;border:1px solid #42677e;border-radius:8px;padding:12px;font:inherit}
 #photoViewerCredit{font-size:clamp(12px,2vh,20px);text-align:center}
 #photolink,.spotPhoto a{cursor:zoom-in}
+</style><style>
+#bigradar{background:radial-gradient(ellipse at center,#09242c 0%,#06151e 55%,#030b13 100%)}
+#bigradar:before{opacity:.035}
+#radarThemeLayer{mix-blend-mode:screen}
+#brsvg{width:100%;height:100%}
+#bralt{top:13vh;bottom:auto;width:7vw;color:#9ebfc7;font-size:clamp(10px,1.45vh,18px);line-height:1.9}
+#bralt i{display:inline-block;width:.65em;height:.65em;border-radius:50%;margin-right:.45em;background:currentColor}
+#bralt span{display:block;white-space:nowrap}
+#v2Sweep{transform-origin:0 0;transform-box:view-box;animation:v2Scan 9s linear infinite;pointer-events:none}
+@keyframes v2Scan{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#v2Sweep{animation:none;opacity:.25}}
+#brsvg text{font-family:Inter,"Segoe UI",Arial,sans-serif}
 </style></head>
 <body>
 <iframe id="map" src="./"></iframe>
@@ -111,7 +123,7 @@
 <div id="bigradar"><div id="radarThemeLayer" aria-hidden="true"></div>
   <div id="radarHud"><div id="radarBrand"><div id="radarMark">◎</div><div><div id="radarName">ADS-B HOME RADAR</div><div id="radarSub">MONITORING PRZESTRZENI POWIETRZNEJ</div></div></div></div>
   <div id="radarFoot"><span id="radarLive">OCZEKIWANIE</span> &nbsp; ZASIĘG <b id="footRange"></b> &nbsp; | &nbsp; ALERT <b id="footAlert"></b></div>
-  <svg id="brsvg" viewBox="-104 -111 208 214"></svg>
+  <svg id="brsvg" viewBox="-103 -105 206 210"></svg>
   <div id="bralt"></div>
   <div id="brzoom"><div class="zb" id="brIn">+</div><div id="brkm"></div><div class="zb" id="brOut">&minus;</div></div>
 </div>
@@ -663,7 +675,7 @@ function updateTrails(all) {
     if (x.d > 260) return;
     seen[x.ac.hex] = true;
     var t = trails[x.ac.hex] || (trails[x.ac.hex] = []);
-    t.push({ b: bearing(HOME_LAT, HOME_LON, x.ac.lat, x.ac.lon), d: x.d });
+    var prev=t[t.length-1]; if(!prev||prev.lat!==x.ac.lat||prev.lon!==x.ac.lon)t.push({ b: bearing(HOME_LAT, HOME_LON, x.ac.lat, x.ac.lon), d: x.d, lat:x.ac.lat, lon:x.ac.lon });
     if (t.length > 30) t.shift();
   });
   Object.keys(trails).forEach(function (h) { if (!seen[h]) delete trails[h]; });
@@ -1025,17 +1037,27 @@ function tryPlace(boxes, x, y, w, h, preferLeft) {
   return null;
 }
 
+function v2Color(a){if(["7500","7600","7700"].includes(String(a.squawk)))return "#ff5268";if(Number(a.dbFlags)&1)return "#c49aff";if(typeof a.alt_baro==="number"&&a.alt_baro*0.3048<1500||a.alt_baro==="ground")return "#ffc05b";return "#53e4dc";}
+function v2Priority(a){var c=v2Color(a);return c==="#ff5268"?3:c==="#c49aff"?2:c==="#ffc05b"?1:0;}
+var v2StaticKey="",v2Dynamic=null;
 function renderBigRadar() {
   var svg = $("brsvg");
-  while (svg.firstChild) svg.removeChild(svg.firstChild);
-  var A = function (n) { svg.appendChild(n); return n; };
+  var key=[bigKm,RADIUS_KM,RADAR_UP_DEG,HOME_LAT,HOME_LON].join("|"), rebuild=key!==v2StaticKey||!v2Dynamic;
+  if(rebuild){svg.textContent="";v2StaticKey=key;}
+  var A = function (n) { (v2Dynamic||svg).appendChild(n); return n; };
   var boxes = [];
   $("brkm").textContent = bigKm + " km";
   $("footRange").textContent = bigKm + " KM";
   $("footAlert").textContent = RADIUS_KM + " KM";
 
-  // tło, pierścień alertu, pierścienie odległości
-  A(svgEl("circle", { cx: 0, cy: 0, r: 90, fill: "#0b1a27", stroke: "#3a5a78", "stroke-width": 1.2 }));
+  if(rebuild){
+  v2Dynamic=null;
+  var defs=A(svgEl("defs",{})),grad=svgEl("radialGradient",{id:"v2Face"});
+  [["0%","#10343d"],["65%","#09242e"],["100%","#06131d"]].forEach(function(v){grad.appendChild(svgEl("stop",{offset:v[0],"stop-color":v[1]}));});defs.appendChild(grad);
+  A(svgEl("circle",{cx:0,cy:0,r:90,fill:"url(#v2Face)",stroke:"#4db9bb","stroke-width":.65}));
+  var sweep=A(svgEl("g",{id:"v2Sweep"}));
+  for(var j=0;j<24;j++){var a=ptR(RADAR_UP_DEG-j*2.5,90),b=ptR(RADAR_UP_DEG-(j+1)*2.5,90);sweep.appendChild(svgEl("path",{d:"M0 0 L"+a.x+" "+a.y+" A90 90 0 0 0 "+b.x+" "+b.y+" Z",fill:"#48e8d7",opacity:.18*(1-j/24)}));}
+  sweep.appendChild(svgEl("line",{x1:0,y1:0,x2:0,y2:-90,stroke:"#67f9e4","stroke-width":.55,opacity:.8}));
   if (RADIUS_KM <= bigKm) {
     var ra = RADIUS_KM / bigKm * 90;
     A(svgEl("circle", { cx: 0, cy: 0, r: ra, fill: "rgba(255,210,77,0.05)", stroke: "#b8860b", "stroke-width": 0.8, "stroke-dasharray": "2 2" }));
@@ -1044,23 +1066,25 @@ function renderBigRadar() {
   }
   var step = RING_STEP[bigKm] || bigKm / 4;
   for (var kk = step; kk < bigKm - 0.01; kk += step) {
-    A(svgEl("circle", { cx: 0, cy: 0, r: kk / bigKm * 90, fill: "none", stroke: "#1f3a52", "stroke-width": 0.6, "stroke-dasharray": "2 3" }));
+    A(svgEl("circle", { cx: 0, cy: 0, r: kk / bigKm * 90, fill: "none", stroke: "#317a80", "stroke-width": 0.42 }));
     var rl = ptR(RADAR_UP_DEG + 135, kk / bigKm * 90);
-    A(svgText(String(kk), { x: rl.x, y: rl.y + 1.4, "font-size": 3.4, fill: "#5f7a92", "text-anchor": "middle" }));
+    A(svgText(String(kk), { x: rl.x, y: rl.y + 1.4, "font-size": 3.4, fill: "#72aeb5", "text-anchor": "middle" }));
   }
   var rr = ptR(RADAR_UP_DEG + 135, 88);
   A(svgText(bigKm + " km", { x: rr.x + 3, y: rr.y + 5, "font-size": 3.6, fill: "#5f7a92", "text-anchor": "middle" }));
 
   // osie i podziałka kątowa (co 10°, dłuższe co 30°)
-  [0, 90].forEach(function (b) {
+  [0, 30, 60, 90, 120, 150].forEach(function (b) {
     var p1 = ptR(b, 90), p2 = ptR(b + 180, 90);
-    A(svgEl("line", { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, stroke: "#17304a", "stroke-width": 0.5 }));
+    A(svgEl("line", { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, stroke: "#28616a", "stroke-width": 0.35 }));
   });
   for (var deg = 0; deg < 360; deg += 10) {
     var t1 = ptR(deg, 90), t2 = ptR(deg, deg % 30 === 0 ? 94 : 92);
     A(svgEl("line", { x1: t1.x, y1: t1.y, x2: t2.x, y2: t2.y, stroke: "#4a6a86", "stroke-width": deg % 30 === 0 ? 0.8 : 0.5 }));
   }
 
+  v2Dynamic=svgEl("g",{});svg.appendChild(v2Dynamic);
+  }else{v2Dynamic.textContent="";}
   // podpisy w kolejności ważności: lotniska, samoloty (najbliższe pierwsze), miejscowości
   var apls = [];
   AIRPORTS.forEach(function (a) {
@@ -1069,12 +1093,12 @@ function renderBigRadar() {
     var pos = polarB(bearing(HOME_LAT, HOME_LON, a[1], a[2]), d);
     apls.push({ a: a, pos: pos, pl: tryPlace(boxes, pos.x, pos.y, a[0].length * 4.4 * 0.62, 4.4 * 1.15, false) });
   });
-  var planes = lastAll.filter(function (x) { return x.d <= bigKm; }).sort(function (a, b) { return a.d - b.d; });
-  var twoLines = bigKm <= 50;
+  var planes = lastAll.filter(function (x) { return x.d <= bigKm; }).sort(function (a, b) { return v2Priority(b.ac)-v2Priority(a.ac)||a.d-b.d; });
+  var twoLines = true;
   var pls = planes.map(function (x) {
     var ac = x.ac, pos = polarB(bearing(HOME_LAT, HOME_LON, ac.lat, ac.lon), x.d);
     var cs = (ac.flight || "").trim() || ac.hex.toUpperCase();
-    var altTxt = typeof ac.alt_baro === "number" ? fmtNum(ac.alt_baro * 0.3048) + " m" : "";
+    var altTxt = altText(ac);
     var w = Math.max(cs.length * 4.6 * 0.62, twoLines ? altTxt.length * 3.6 * 0.62 : 0);
     var h = 4.6 * 1.15 + (twoLines && altTxt ? 3.6 * 1.1 : 0);
     return { x: x, ac: ac, pos: pos, cs: cs, altTxt: altTxt, pl: tryPlace(boxes, pos.x, pos.y, w, h, pos.x > 40) };
@@ -1096,7 +1120,7 @@ function renderBigRadar() {
   tpl.forEach(function (q) {
     if (!q.pl && q.t[3] === 3) return;
     A(svgEl("circle", { cx: q.pos.x.toFixed(1), cy: q.pos.y.toFixed(1), r: q.t[3] === 1 ? 1.5 : 1.0, fill: "#6b8aa3" }));
-    if (q.pl) A(svgText(q.t[0], { x: q.pl.x.toFixed(1), y: (q.pl.y + q.fs).toFixed(1), "font-size": q.fs, fill: q.t[3] === 1 ? "#b6cde0" : "#8ba9c1", "text-anchor": q.pl.anchor, "font-weight": q.t[3] === 1 ? "bold" : "normal" }));
+    if (q.pl) A(svgText(q.t[0], { x: q.pl.x.toFixed(1), y: (q.pl.y + q.fs).toFixed(1), "font-size": q.fs, fill: q.t[3] === 1 ? "#789ba4" : "#547780", "text-anchor": q.pl.anchor, "font-weight": q.t[3] === 1 ? "bold" : "normal" }));
   });
   apls.forEach(function (q) {
     A(svgEl("circle", { cx: q.pos.x.toFixed(1), cy: q.pos.y.toFixed(1), r: 1.9, fill: "none", stroke: "#4fd0e0", "stroke-width": 0.9 }));
@@ -1104,36 +1128,34 @@ function renderBigRadar() {
     if (q.pl) A(svgText(q.a[0], { x: q.pl.x.toFixed(1), y: (q.pl.y + 4.4).toFixed(1), "font-size": 4.4, fill: "#4fd0e0", "text-anchor": q.pl.anchor, "font-weight": "bold" }));
   });
   for (var pi = pls.length - 1; pi >= 0; pi--) {   // dalsze najpierw, bliższe na wierzchu
-    var q = pls[pi], col = altHsl(q.ac.alt_baro);
+    var q = pls[pi], col = v2Color(q.ac);
     var tr = trails[q.ac.hex];
     if (tr && tr.length > 1) {
-      var pts = tr.map(function (o) { var pp = polarB(o.b, o.d); return pp.x.toFixed(1) + "," + pp.y.toFixed(1); }).join(" ");
-      A(svgEl("polyline", { points: pts, fill: "none", stroke: col, "stroke-opacity": 0.5, "stroke-width": 1.3 }));
+      var pts = tr.filter(function(o){return o.d<=bigKm;}).map(function(o){var pp=polarB(o.b,o.d);return pp.x.toFixed(1)+","+pp.y.toFixed(1);}).join(" ");
+      A(svgEl("polyline",{points:pts,fill:"none",stroke:col,"stroke-opacity":.28,"stroke-width":.7,"stroke-linecap":"round","stroke-linejoin":"round"}));
     }
-    var inAlert = q.x.d <= RADIUS_KM, k = inAlert ? 1.15 : 0.85;
+    var inAlert = q.x.d <= RADIUS_KM, k = inAlert ? .85 : .68;
     var hd = (q.ac.track !== undefined ? q.ac.track : 0) - RADAR_UP_DEG;
-    A(svgEl("polygon", {
-      points: "0," + (-6 * k) + " " + (4.2 * k) + "," + (6 * k) + " 0," + (3 * k) + " " + (-4.2 * k) + "," + (6 * k),
-      transform: "translate(" + q.pos.x.toFixed(1) + "," + q.pos.y.toFixed(1) + ") rotate(" + Math.round(hd) + ")",
-      fill: col, stroke: inAlert ? "#ffffff" : "none", "stroke-width": 0.6
-    }));
+    A(svgEl("circle",{cx:q.pos.x,cy:q.pos.y,r:5*k,fill:col,opacity:.10}));
+    var shape=Number.isFinite(q.ac.track)?svgEl("path",{d:"M0 -8 Q1.3 -8 1.4 -5 L1.5 -1 7 3 7 4.5 1.5 2.5 1.3 5.2 3.6 7 3.6 8 0 7 -3.6 8 -3.6 7 -1.3 5.2 -1.5 2.5 -7 4.5 -7 3 -1.5 -1 -1.4 -5 Q-1.3 -8 0 -8Z",transform:"translate("+q.pos.x+","+q.pos.y+") rotate("+hd+") scale("+k+")",fill:col,stroke:inAlert?"#e5ffff":col,"stroke-width":.35}):svgEl("circle",{cx:q.pos.x,cy:q.pos.y,r:2.4,fill:col,stroke:"#d8ffff","stroke-width":.4});A(shape);
   }
   pls.forEach(function (q) {
     if (q.pl) {
-      A(svgText(q.cs, { x: q.pl.x.toFixed(1), y: (q.pl.y + 4.6).toFixed(1), "font-size": 4.6, fill: "#ffffff", stroke: "#07121c", "stroke-width": 1.1, "paint-order": "stroke", "text-anchor": q.pl.anchor, "font-weight": "bold" }));
+      A(svgText(q.cs, { x: q.pl.x.toFixed(1), y: (q.pl.y + 4.6).toFixed(1), "font-size": 4.6, fill: v2Color(q.ac), stroke: "#07121c", "stroke-width": 1.1, "paint-order": "stroke", "text-anchor": q.pl.anchor, "font-weight": "bold" }));
       if (twoLines && q.altTxt) A(svgText(q.altTxt, { x: q.pl.x.toFixed(1), y: (q.pl.y + 4.6 + 3.9).toFixed(1), "font-size": 3.6, fill: "#9ec5e8", stroke: "#07121c", "stroke-width": 1, "paint-order": "stroke", "text-anchor": q.pl.anchor }));
     }
     var hit = svgEl("circle", { cx: q.pos.x.toFixed(1), cy: q.pos.y.toFixed(1), r: 7, fill: "transparent" });
     hit.onclick = function () { selectedHex = q.ac.hex; delete dismissed[q.ac.hex]; draw(Date.now()); };
     A(hit);
   });
+  A(svgEl("circle",{cx:0,cy:0,r:7,fill:"none",stroke:"#ffd24d","stroke-width":.45,opacity:.65}));
   A(svgEl("polygon", { points: "-5,0 0,-5 5,0 3.4,0 3.4,4.2 -3.4,4.2 -3.4,0", fill: "#ffd24d", stroke: "#07121c", "stroke-width": 0.5 }));
   A(svgText("Dom", { x: 0, y: 9.6, "font-size": 3.8, fill: "#ffd24d", "text-anchor": "middle", "font-weight": "bold" }));
   for (var ci = 0; ci < 8; ci++) {
     var cp = ptR(ci * 45, ci % 2 === 0 ? 99 : 98.5), isN = ci === 0, card = ci % 2 === 0;
     A(svgText(COMPASS8[ci], { x: cp.x.toFixed(1), y: (cp.y + (isN ? 3 : 2.2)).toFixed(1), "font-size": isN ? 8 : (card ? 6.4 : 4.6), fill: isN ? "#ffd24d" : (card ? "#e6eef5" : "#7f9bb3"), "text-anchor": "middle", "font-weight": "bold" }));
   }
-  demoDraw(svg);
+  demoDraw(v2Dynamic);
   A(svgText("Samolotów w zasięgu: " + planes.length, { x: 100, y: 102, "font-size": 4, fill: "#8db9ce", "text-anchor": "end" }));
 }
 
@@ -1147,7 +1169,7 @@ function setView(v) {
   if (v === "radar") {
     if (!bigLegendBuilt) {
       bigLegendBuilt = true;
-      $("bralt").appendChild(buildAltLegend(document, "bigAltLegend", "left:0;top:0;bottom:0;width:100%;", "1.9vh"));
+      $("bralt").innerHTML='<span style="color:#53e4dc"><i></i>Cywilne</span><span style="color:#ffc05b"><i></i>Nisko / ziemia</span><span style="color:#c49aff"><i></i>Wojskowe</span><span style="color:#ff5268"><i></i>Alarmowe</span>';
     }
     renderBigRadar();
   }
