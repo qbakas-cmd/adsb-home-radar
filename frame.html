@@ -116,6 +116,16 @@
 @keyframes v2Scan{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#v2Sweep{animation:none;opacity:.25}}
 #brsvg text{font-family:Inter,"Segoe UI",Arial,sans-serif}
+</style><style>
+#observebar{top:50%;transform:translateY(-50%);gap:1.5vh}
+#observebar .pill{height:6vh;min-width:12vw;font-size:2.2vh;padding:0 1.3vw}
+#observebar img.navIcon{width:3vh!important;height:3vh!important;flex-basis:3vh!important}
+#bralt{left:auto;right:2vw;top:auto;bottom:9vh;width:auto;font-size:clamp(11px,1.8vh,22px);line-height:1.65}
+#labBody .coverageLayout{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,26%);gap:3vw;align-items:center}
+#labBody .coverageLayout svg{width:100%;height:72vh;max-height:none;display:block}
+.coverageStats{background:#071b25bb;border:1px solid #31525e;border-radius:12px;padding:2vh 1.5vw}
+.coverageStats h3{margin:0 0 1vh}.coverageStats p{margin:1.4vh 0}.coverageStats strong{display:block;font-size:3.5vh}
+@media(max-width:700px){#labBody .coverageLayout{grid-template-columns:1fr}#labBody .coverageLayout svg{height:55vh}}
 </style></head>
 <body>
 <iframe id="map" src="./"></iframe>
@@ -1054,7 +1064,7 @@ function renderBigRadar() {
   v2Dynamic=null;
   var defs=A(svgEl("defs",{})),grad=svgEl("radialGradient",{id:"v2Face"});
   [["0%","#10343d"],["65%","#09242e"],["100%","#06131d"]].forEach(function(v){grad.appendChild(svgEl("stop",{offset:v[0],"stop-color":v[1]}));});defs.appendChild(grad);
-  A(svgEl("circle",{cx:0,cy:0,r:90,fill:"url(#v2Face)",stroke:"#4db9bb","stroke-width":.65}));
+  A(svgEl("circle",{cx:0,cy:0,r:90,fill:"url(#v2Face)",stroke:"#397e86","stroke-width":.42}));
   var sweep=A(svgEl("g",{id:"v2Sweep"}));
   for(var j=0;j<24;j++){var a=ptR(RADAR_UP_DEG-j*2.5,90),b=ptR(RADAR_UP_DEG-(j+1)*2.5,90);sweep.appendChild(svgEl("path",{d:"M0 0 L"+a.x+" "+a.y+" A90 90 0 0 0 "+b.x+" "+b.y+" Z",fill:"#48e8d7",opacity:.18*(1-j/24)}));}
   sweep.appendChild(svgEl("line",{x1:0,y1:0,x2:0,y2:-90,stroke:"#67f9e4","stroke-width":.55,opacity:.8}));
@@ -1066,7 +1076,7 @@ function renderBigRadar() {
   }
   var step = RING_STEP[bigKm] || bigKm / 4;
   for (var kk = step; kk < bigKm - 0.01; kk += step) {
-    A(svgEl("circle", { cx: 0, cy: 0, r: kk / bigKm * 90, fill: "none", stroke: "#317a80", "stroke-width": 0.42 }));
+    A(svgEl("circle", { cx: 0, cy: 0, r: kk / bigKm * 90, fill: "none", stroke: "#24575f", "stroke-width": 0.28 }));
     var rl = ptR(RADAR_UP_DEG + 135, kk / bigKm * 90);
     A(svgText(String(kk), { x: rl.x, y: rl.y + 1.4, "font-size": 3.4, fill: "#72aeb5", "text-anchor": "middle" }));
   }
@@ -1076,11 +1086,11 @@ function renderBigRadar() {
   // osie i podziałka kątowa (co 10°, dłuższe co 30°)
   [0, 30, 60, 90, 120, 150].forEach(function (b) {
     var p1 = ptR(b, 90), p2 = ptR(b + 180, 90);
-    A(svgEl("line", { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, stroke: "#28616a", "stroke-width": 0.35 }));
+    A(svgEl("line", { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, stroke: "#204850", "stroke-width": 0.24 }));
   });
   for (var deg = 0; deg < 360; deg += 10) {
     var t1 = ptR(deg, 90), t2 = ptR(deg, deg % 30 === 0 ? 94 : 92);
-    A(svgEl("line", { x1: t1.x, y1: t1.y, x2: t2.x, y2: t2.y, stroke: "#4a6a86", "stroke-width": deg % 30 === 0 ? 0.8 : 0.5 }));
+    A(svgEl("line", { x1: t1.x, y1: t1.y, x2: t2.x, y2: t2.y, stroke: "#426873", "stroke-width": deg % 30 === 0 ? 0.55 : 0.3 }));
   }
 
   v2Dynamic=svgEl("g",{});svg.appendChild(v2Dynamic);
@@ -1119,8 +1129,8 @@ function renderBigRadar() {
   // rysowanie: miejscowości, lotniska, ślady, samoloty, podpisy samolotów, dom, kierunki
   tpl.forEach(function (q) {
     if (!q.pl && q.t[3] === 3) return;
-    A(svgEl("circle", { cx: q.pos.x.toFixed(1), cy: q.pos.y.toFixed(1), r: q.t[3] === 1 ? 1.5 : 1.0, fill: "#6b8aa3" }));
-    if (q.pl) A(svgText(q.t[0], { x: q.pl.x.toFixed(1), y: (q.pl.y + q.fs).toFixed(1), "font-size": q.fs, fill: q.t[3] === 1 ? "#789ba4" : "#547780", "text-anchor": q.pl.anchor, "font-weight": q.t[3] === 1 ? "bold" : "normal" }));
+    A(svgEl("circle", { cx: q.pos.x.toFixed(1), cy: q.pos.y.toFixed(1), r: q.t[3] === 1 ? 1.5 : 1.0, fill: "#506c76" }));
+    if (q.pl) A(svgText(q.t[0], { x: q.pl.x.toFixed(1), y: (q.pl.y + q.fs).toFixed(1), "font-size": q.fs, fill: q.t[3] === 1 ? "#607d86" : "#46616a", "text-anchor": q.pl.anchor, "font-weight": q.t[3] === 1 ? "bold" : "normal" }));
   });
   apls.forEach(function (q) {
     A(svgEl("circle", { cx: q.pos.x.toFixed(1), cy: q.pos.y.toFixed(1), r: 1.9, fill: "none", stroke: "#4fd0e0", "stroke-width": 0.9 }));
@@ -1134,7 +1144,7 @@ function renderBigRadar() {
       var pts = tr.filter(function(o){return o.d<=bigKm;}).map(function(o){var pp=polarB(o.b,o.d);return pp.x.toFixed(1)+","+pp.y.toFixed(1);}).join(" ");
       A(svgEl("polyline",{points:pts,fill:"none",stroke:col,"stroke-opacity":.28,"stroke-width":.7,"stroke-linecap":"round","stroke-linejoin":"round"}));
     }
-    var inAlert = q.x.d <= RADIUS_KM, k = inAlert ? .85 : .68;
+    var inAlert = q.x.d <= RADIUS_KM, k = inAlert ? .68 : .54;
     var hd = (q.ac.track !== undefined ? q.ac.track : 0) - RADAR_UP_DEG;
     A(svgEl("circle",{cx:q.pos.x,cy:q.pos.y,r:5*k,fill:col,opacity:.10}));
     var shape=Number.isFinite(q.ac.track)?svgEl("path",{d:"M0 -8 Q1.3 -8 1.4 -5 L1.5 -1 7 3 7 4.5 1.5 2.5 1.3 5.2 3.6 7 3.6 8 0 7 -3.6 8 -3.6 7 -1.3 5.2 -1.5 2.5 -7 4.5 -7 3 -1.5 -1 -1.4 -5 Q-1.3 -8 0 -8Z",transform:"translate("+q.pos.x+","+q.pos.y+") rotate("+hd+") scale("+k+")",fill:col,stroke:inAlert?"#e5ffff":col,"stroke-width":.35}):svgEl("circle",{cx:q.pos.x,cy:q.pos.y,r:2.4,fill:col,stroke:"#d8ffff","stroke-width":.4});A(shape);
@@ -1148,8 +1158,8 @@ function renderBigRadar() {
     hit.onclick = function () { selectedHex = q.ac.hex; delete dismissed[q.ac.hex]; draw(Date.now()); };
     A(hit);
   });
-  A(svgEl("circle",{cx:0,cy:0,r:7,fill:"none",stroke:"#ffd24d","stroke-width":.45,opacity:.65}));
-  A(svgEl("polygon", { points: "-5,0 0,-5 5,0 3.4,0 3.4,4.2 -3.4,4.2 -3.4,0", fill: "#ffd24d", stroke: "#07121c", "stroke-width": 0.5 }));
+  A(svgEl("circle",{cx:0,cy:0,r:5.5,fill:"none",stroke:"#ffd24d","stroke-width":.45,opacity:.65}));
+  A(svgEl("polygon", { points: "-5,0 0,-5 5,0 3.4,0 3.4,4.2 -3.4,4.2 -3.4,0", transform:"scale(.8)", fill: "#ffd24d", stroke: "#07121c", "stroke-width": 0.5 }));
   A(svgText("Dom", { x: 0, y: 9.6, "font-size": 3.8, fill: "#ffd24d", "text-anchor": "middle", "font-weight": "bold" }));
   for (var ci = 0; ci < 8; ci++) {
     var cp = ptR(ci * 45, ci % 2 === 0 ? 99 : 98.5), isN = ci === 0, card = ci % 2 === 0;
@@ -1324,11 +1334,21 @@ function labRender(){var root=$("labBody");root.textContent="";
  if(labError)labNode("p",labError,root);
  if(labTab==="demo"){demoPanel(root);}
  else if(labTab==="range"){
- labNode("h3","Rzeczywisty zasięg anteny · sektory 5°",root);var max=Math.max(0,...labSite.bins.map(function(b){return Math.max(...b);})),scale=Math.max(50,Math.ceil(max/50)*50),svg=labSvg(root,"-125 -125 250 250");
- [25,50,75,100].forEach(function(v){labShape(svg,"circle",{cx:0,cy:0,r:v,fill:"none",stroke:"#42677e"});labShape(svg,"text",{x:3,y:-v+8,fill:"#9ec5e8","font-size":6},Math.round(v*scale/100)+" km");});
- ["N","E","S","W"].forEach(function(t,i){var a=i*Math.PI/2;labShape(svg,"text",{x:112*Math.sin(a),y:-112*Math.cos(a)+3,fill:"#fff","font-size":8,"text-anchor":"middle"},t);});
- ["#56d8e4","#91dc83","#f6c85f","#e68bbd"].forEach(function(c,j){labSite.bins.forEach(function(b,i){if(!b[j])return;var a=(i*5+2.5)*Math.PI/180,r=b[j]/scale*100;labShape(svg,"line",{x1:0,y1:0,x2:r*Math.sin(a),y2:-r*Math.cos(a),stroke:c,"stroke-width":1.2,"stroke-opacity":.7});});});
- labNode("p","Maksymalny zasięg: "+max.toFixed(1)+" km. Warstwy: <3 / 3–6 / 6–9 / ≥9 km n.p.m. Dane zbierane tylko przy otwartej stronie.",root);
+ labNode("h3","Rzeczywisty zasięg anteny · sektory 5°",root);
+ var max=Math.max(0,...labSite.bins.map(function(b){return Math.max(...b);})),scale=Math.max(50,Math.ceil(max/50)*50);
+ var layout=labNode("div",undefined,root);layout.className="coverageLayout";
+ var svg=labSvg(layout,"-120 -120 240 240"),panel=labNode("div",undefined,layout);panel.className="coverageStats";
+ var colors=["#56d8e4","#91dc83","#f6c85f","#e68bbd"],names=["< 3 km","3–6 km","6–9 km","≥ 9 km"];
+ labShape(svg,"circle",{cx:0,cy:0,r:100,fill:"#071d28",opacity:.75});
+ for(var deg=0;deg<360;deg+=30){var a=deg*Math.PI/180;labShape(svg,"line",{x1:0,y1:0,x2:100*Math.sin(a),y2:-100*Math.cos(a),stroke:"#28505d","stroke-width":.4});}
+ colors.forEach(function(c,j){var d="";labSite.bins.forEach(function(b,i){var r=(b[j]||0)/scale*100;if(!r)return;var a=i*5*Math.PI/180,z=(i+1)*5*Math.PI/180;d+="M0 0 L"+r*Math.sin(a)+" "+(-r*Math.cos(a))+" A"+r+" "+r+" 0 0 1 "+r*Math.sin(z)+" "+(-r*Math.cos(z))+" Z ";});if(d)labShape(svg,"path",{d:d,fill:c,"fill-opacity":.18,stroke:c,"stroke-width":.3,"stroke-opacity":.55});});
+ [25,50,75,100].forEach(function(v){labShape(svg,"circle",{cx:0,cy:0,r:v,fill:"none",stroke:"#54848d","stroke-width":.5});labShape(svg,"text",{x:3,y:-v+5,fill:"#a3c8ce","font-size":4.5},Math.round(v*scale/100)+" km");});
+ ["N","E","S","W"].forEach(function(t,i){var a=i*Math.PI/2;labShape(svg,"text",{x:110*Math.sin(a),y:-110*Math.cos(a)+2,fill:"#bce4e5","font-size":7,"text-anchor":"middle"},t);});
+ labShape(svg,"circle",{cx:0,cy:0,r:2,fill:"#ffd24d"});
+ labNode("h3","Maksymalny zasięg",panel);labNode("strong",max.toFixed(1)+" km",panel);
+ colors.forEach(function(c,j){var p=labNode("p",undefined,panel);p.style.color=c;var vals=labSite.bins.map(function(b){return b[j]||0;});labNode("span","● "+names[j]+" n.p.m.",p);labNode("strong",Math.max(...vals)>0?Math.max(...vals).toFixed(1)+" km":"Brak danych",p);});
+ labNode("small","Sektory z odbiorem: "+labSite.bins.filter(function(b){return b.some(function(v){return v>0;});}).length+" / 72",panel);
+ labNode("p","Dane zbierane tylko przy otwartej stronie. Każdy sektor pokazuje rzeczywisty maksymalny zasięg, nie gwarantowane pokrycie.",root);
  }else if(labTab==="spot"){
  spotRender(root);
  }else if(labTab==="sky"){
