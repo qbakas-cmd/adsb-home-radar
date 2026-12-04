@@ -126,6 +126,61 @@
 .coverageStats{background:#071b25bb;border:1px solid #31525e;border-radius:12px;padding:2vh 1.5vw}
 .coverageStats h3{margin:0 0 1vh}.coverageStats p{margin:1.4vh 0}.coverageStats strong{display:block;font-size:3.5vh}
 @media(max-width:700px){#labBody .coverageLayout{grid-template-columns:1fr}#labBody .coverageLayout svg{height:55vh}}
+</style><style id="mobileRadarLayout">
+@media (max-width: 700px) and (orientation: portrait) {
+ html,body{overflow:auto;height:auto;min-height:100%;overscroll-behavior-y:contain}
+ body{position:relative;display:flex;flex-direction:column;min-height:100dvh;padding:12px;box-sizing:border-box;gap:12px;background:#06131d}
+ #bigradar{position:relative;inset:auto;order:2;overflow:hidden;border-radius:16px;padding:12px 0;box-sizing:border-box}
+ #radarHud{position:relative;inset:auto;padding:0 12px 8px}
+ #radarMark{width:30px;height:30px;font-size:20px;flex:none}
+ #radarName{font-size:16px;letter-spacing:.08em}
+ #radarSub{font-size:9px;letter-spacing:.08em}
+ #bigradar #brsvg{position:relative;inset:auto;width:100%;height:auto;aspect-ratio:206/210;display:block}
+ #radarFoot{position:relative;inset:auto;max-width:none;padding:8px 12px;font-size:11px;line-height:2}
+ #radarLive{font-size:10px;padding:4px 8px}
+ #brzoom{position:relative;inset:auto;transform:none;flex-direction:row;justify-content:center;gap:16px;margin:8px 0}
+ #brzoom .zb{width:44px;height:44px;line-height:42px;font-size:26px}
+ #brkm{font-size:14px}
+ #bralt{position:relative;inset:auto;width:auto;display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;padding:8px 16px;font-size:12px}
+ #viewbar{position:relative;inset:auto;transform:none;order:1;flex-wrap:wrap;justify-content:center;gap:6px!important}
+ #viewbar .pill{height:42px;font-size:12px!important;padding:0 9px!important}
+ #viewbar img.navIcon{width:16px!important;height:16px!important;min-width:16px!important;flex-basis:16px!important}
+ #observebar{position:relative;inset:auto;transform:none;order:3;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ #observebar .pill{height:64px;min-width:0;flex-direction:column;justify-content:center;gap:5px;font-size:12px;padding:5px}
+ #observebar img.navIcon{width:23px!important;height:23px!important;flex-basis:23px!important}
+ #alertControl{position:relative;inset:auto;order:4;display:flex;align-items:center;justify-content:space-between;font-size:13px;padding:8px 12px}
+ #alertRange{min-height:44px;font-size:16px}
+ #card,#history,#labPanel,#radarSettings,#stats{position:fixed!important;inset:0!important;overflow:auto!important;padding:16px!important;font-size:15px!important;box-sizing:border-box;overscroll-behavior:contain}
+ #card #left{max-width:none;padding-top:12px}
+ #card #close{position:sticky;top:0;right:auto;float:right;font-size:15px;padding:12px;z-index:2}
+ #card #dist{position:static;text-align:left;font-size:24px;padding-top:8px}
+ #flight{font-size:38px;overflow-wrap:anywhere}
+ #airline,#route{font-size:20px} #route small,.doubt{font-size:14px!important}
+ #card .row,#card .row.small{font-size:16px;margin:8px 0}
+ #card #others,#card #radar,#card #photobox,#card #dbg{position:static;inset:auto;width:100%;max-width:none;margin:12px 0}
+ #card #radar{height:220px} #card #others .r,#card #others .t,#credit,#dbg{font-size:13px;white-space:normal}
+ #sgrid,#histRecords{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #stats .ttl{font-size:24px} #stats .ttl small{font-size:14px}
+ #stats .tile b{font-size:22px} #stats .tile span,#stats .tile small,#stats .rk div,#stats #slist div{font-size:13px}
+ #history table,#labPanel table{display:block;max-width:100%;overflow-x:auto;font-size:13px}
+ #history .histgrid{grid-template-columns:1fr}
+ #labBody .coverageLayout{grid-template-columns:1fr;gap:12px}
+ #labBody .coverageLayout svg{height:auto;aspect-ratio:1;max-height:none}
+ .coverageStats strong{font-size:24px}
+ .spotGallery{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .spotGallery article{padding:7px;overflow-wrap:anywhere}
+ #labPanel button,#labPanel select,#history button,#history select,#radarSettings input,#radarSettings select,#radarSettings button{min-height:44px;font-size:16px;max-width:100%;box-sizing:border-box}
+ #specialAlert{position:fixed!important;top:12px!important;max-height:80dvh;overflow:auto}
+ #idleClockGroup{max-width:94vw} #idleDate{font-size:clamp(16px,5vw,26px)}
+}
+@media (max-height:500px) and (orientation:landscape) and (pointer:coarse){
+ #observebar{left:2vw;gap:6px}
+ #observebar .pill{height:40px;font-size:12px;min-width:100px}
+ #viewbar .pill{height:32px;font-size:11px!important}
+ #brzoom .zb{width:36px;height:36px;line-height:34px;font-size:24px}
+ #bralt{font-size:10px;bottom:12vh}
+ #card{overflow:auto}
+}
 </style></head>
 <body>
 <iframe id="map" src="./"></iframe>
