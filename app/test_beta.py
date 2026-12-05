@@ -77,6 +77,35 @@ class BetaTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             maintenance.backup(target)
 
+    def test_import_frame_is_repeatable_and_keeps_central_state(self):
+        import operations
+        payload = {
+            "lab": {"planes": {"a0b1c2": {"reg": "TEST-01", "type": "A320", "model": "Airbus A320",
+                                             "first": 1700000000000, "last": 1700003600000, "count": 5}},
+                    "favorites": ["A0B1C2"],
+                    "sites": {"50.26490,19.02380": {"bins": [[0, 142, 0, 0]]}}},
+            "history": {"2024-01-01": {
+                "records": {"a0b1c2": {"cs": "BET001", "hour": 5, "heading": "SE", "route": "KRK → WAW"}},
+                "top": {"alt": [{"hex": "a0b1c2", "cs": "BET001", "v": 3048}],
+                        "slow": [{"hex": "a0b1c2", "cs": "BET001", "v": 185.2}],
+                        "dist": [{"hex": "a0b1c2", "cs": "BET001", "v": 17.5}]}}}
+        }
+        with closing(collector.connect()) as db, db:
+            for _ in range(2):
+                operations.import_frame(db, payload)
+            self.assertEqual(db.execute("SELECT visits FROM aircraft_catalog").fetchone()[0], 5)
+            self.assertEqual(db.execute("SELECT count(*) FROM favorites").fetchone()[0], 1)
+            self.assertEqual(operations.coverage(db)[0]["km"], 142)
+            self.assertAlmostEqual(db.execute("SELECT max_alt_ft FROM daily").fetchone()[0], 10000)
+            self.assertAlmostEqual(operations.extra_records(db)["slowest"][0]["slow_kt"], 100)
+            self.assertEqual(operations.summaries(db)["route"][0]["label"], "KRK → WAW")
+            operations.save_site(db, {"lat": 49, "lon": 18, "alt": 270})
+            self.assertEqual(operations.coverage(db), [])
+            operations.save_site(db, {"lat": 50.2649, "lon": 19.0238, "alt": 250})
+            self.assertEqual(len(operations.coverage(db)), 1)
+            with self.assertRaises(ValueError):
+                operations.save_site(db, {"lat": None, "lon": 18, "alt": 270})
+
     def test_http_and_metadata(self):
         now = time.time()
         collector.ingest(simulated_data(now), now-60)
@@ -118,6 +147,26 @@ class BetaTests(unittest.TestCase):
         self.assertEqual(sum(r["samples"] for r in get("/api/heatmap")), 4)
         self.assertEqual(get("/api/records")["highest"][0]["callsign"], "BET001")
         self.assertEqual(get("/api/export")["daily"][0]["hex"], "a0b1c2")
+        from urllib.request import Request
+
+        def post(path, payload, site="same-origin"):
+            req = Request(base + path, data=json.dumps(payload).encode(),
+                          headers={"Content-Type": "application/json", "Sec-Fetch-Site": site})
+            with urlopen(req, timeout=4) as response:
+                return json.load(response)
+
+        self.assertEqual(get("/api/collection")[0]["type"], "A320")
+        self.assertTrue(get("/api/coverage"))
+        self.assertEqual(get("/api/records")["closest"][0]["hex"], "a0b1c3")
+        self.assertEqual(post("/api/favorites", {"hex": "a0b1c2", "enabled": True})["enabled"], True)
+        self.assertEqual(get("/api/favorites"), ["a0b1c2"])
+        self.assertEqual(get("/api/collection")[0]["favorite"], 1)
+        with self.assertRaises(HTTPError) as failure:
+            post("/api/favorites", {"hex": "a0b1c2", "enabled": False}, site="cross-site")
+        self.assertEqual(failure.exception.code, 403)
+        self.assertEqual(post("/api/site", {"lat": 50, "lon": 19, "alt": 200})["alt"], 200)
+        self.assertEqual(get("/api/coverage"), [])
+
         self.assertEqual(get("/aircraft-db/aircraft/a0b1c2"), {"registration":"TEST-01", "model":"Airbus A320"})
         for path, code in [("/api/track?hex=x", 400), ("/aircraft-db/aircraft/a0b1c4", 404), ("/audio/secret.mp3", 404)]:
             with self.assertRaises(HTTPError) as failure:
@@ -150,3 +199,4 @@ class BetaTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

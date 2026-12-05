@@ -1,0 +1,142 @@
+import {$,el,get,state,settings,applyTheme} from "./ui.js";
+import {svg,geometry} from "./plots.js";
+import {observeAlerts,feedTransition,unlock,reconcileQuiet} from "./audio-alerts.js";
+import * as screens from "./screens.js";
+
+const paths={
+    radar:["Radar Live","Sytuacja taktyczna odbiornika","M12 12 20 4 M3 12a9 9 0 1 0 9-9 M7 12a5 5 0 1 0 5-5"],
+    dashboard:["Dashboard","Historia ruchu i stan stacji","M3 3h7v7H3z M14 3h7v12h-7z M3 14h7v7H3z M14 19h7"],
+    spot:["PlaneSpotter","Katalog zaobserwowanych egzemplarzy","M2 5h20v14H2z M8 10a2 2 0 1 0 0 .1 M3 16l5-3 4 3 4-5 5 5"],
+    replay:["Flight Replay","Odtwarzanie zapisanych pozycji","M4 10a8 8 0 1 1 1 7 M4 4v6h6 M12 8v5l3 2"],
+    heatmap:["Heatmap","Rozkład przestrzenny ruchu","M3 3h18v18H3z M8 8h.1 M16 8h.1 M12 12h.1 M8 16h.1 M16 16h.1"],
+    antenna:["Antenna Analytics","Rzeczywisty zasięg według azymutu i wysokości","M12 12v10m-3 0h6M8 16a6 6 0 1 1 8 0M5 19a10 10 0 1 1 14 0"],
+    sky:["SkyView","Kierunek patrzenia i pozycja nad horyzontem","M2 17c5-2 8-7 12-4l5 4h3 M2 21h20 M17 3v6m-3-3h6"],
+    records:["Rekordy","Wyniki zapisane w centralnej historii","M7 3h10v5a5 5 0 0 1-10 0z M7 5H3v2a4 4 0 0 0 4 4 M17 5h4v2a4 4 0 0 1-4 4 M12 13v7m-5 1h10"],
+    health:["Diagnostyka","Odbiornik, dane, MQTT i symulacja alertów","M2 12h5l3-7 4 14 3-7h5"],
+    settings:["Ustawienia","Odbiornik, prezentacja i prywatne nagrania","M4 7h16M4 17h16 M8 4v6m8 4v6"]
+};
+const routes={radar:screens.radar,dashboard:screens.dashboard,spot:screens.spot,replay:screens.replay,
+    heatmap:screens.heatmap,antenna:screens.antenna,sky:screens.skyview,records:screens.records,
+    health:screens.diagnostics,settings:screens.options};
+const nav=$("navigation");
+for(const [id,[label,,path]] of Object.entries(paths)){
+    const a=el(nav,"a");a.href="#"+id;a.dataset.route=id;a.title=label;
+    const icon=svg(a,"svg",{class:"icon",viewBox:"0 0 24 24","aria-hidden":true});
+    svg(icon,"path",{d:path,stroke:"currentColor",fill:"none","stroke-width":1.55,
+        "stroke-linecap":"round","stroke-linejoin":"round"});
+    el(a,"span",label);
+}
+let view=null,controller=null,polling=false;
+async function open(){
+    let next=location.hash.slice(1);
+    if(!Object.hasOwn(routes,next))next="radar";
+    if(document.body.classList.contains("kiosk")&&next!=="radar")exitKiosk();
+    const [label,subtitle]=paths[next];
+    view=next;
+    controller?.abort();controller=new AbortController();
+    const {signal}=controller;
+    state.refresh=null;
+    for(const entry of nav.children){
+        if(entry.dataset.route===next)entry.setAttribute("aria-current","page");
+        else entry.removeAttribute("aria-current");
+    }
+    const root=$("screen");root.replaceChildren();
+    const head=el(root,"div",undefined,"heading");
+    const text=el(head,"div");
+    el(text,"h1",label);el(text,"p",subtitle);
+    const content=el(root,"div");content.dataset.view=next;
+    try{
+        const redraw=await routes[next](content,signal);
+        if(!signal.aborted&&typeof redraw==="function")state.refresh=redraw;
+    }catch(error){
+        if(!signal.aborted)el(content,"p","Nie udało się otworzyć widoku.","error");
+    }
+}
+function status(healthy){
+    $("status-dot").classList.toggle("online",healthy);
+    $("status").textContent=healthy?"Odbiornik online":"Brak aktualnego sygnału";
+}
+function trails(aircraft){
+    const present=new Set();
+    for(const p of aircraft){
+        present.add(p.hex);
+        let trail=state.trails.get(p.hex);
+        if(!trail){trail=[];state.trails.set(p.hex,trail);}
+        const old=trail.at(-1);
+        if(!old||old.lat!==p.lat||old.lon!==p.lon)trail.push({lat:p.lat,lon:p.lon});
+        if(trail.length>18)trail.shift();
+    }
+    for(const key of state.trails.keys())if(!present.has(key))state.trails.delete(key);
+}
+let tickCount=0;
+async function poll(){
+    if(polling||document.hidden)return;
+    polling=true;
+    try{
+        const signal=AbortSignal.timeout(3800);
+        const snapshot=await get("/api/feed",signal);
+        state.aircraft=snapshot.aircraft;
+        status(true);feedTransition(true);trails(state.aircraft);observeAlerts(state.aircraft);
+        if(++tickCount%3===0){
+            get("/api/favorites",AbortSignal.timeout(3500)).then(items=>state.favorites=new Set(items)).catch(()=>{});
+        }
+        // Bounded background metadata lookups used only inside the alert radius.
+        const candidate=state.aircraft.find(p=>!p.t&&!state.metadata.has(p.hex)&&geometry(state.site,p).km<=settings.alertsRange);
+        if(candidate){
+            const h=candidate.hex;
+            get("/aircraft-db/aircraft/"+h,AbortSignal.timeout(3500)).then(data=>{
+                if(state.metadata.size>=400)state.metadata.delete(state.metadata.keys().next().value);
+                state.metadata.set(h,data);
+            }).catch(()=>{});
+        }
+    }catch{
+        status(false);feedTransition(false);state.aircraft=[];
+    }finally{polling=false;}
+    state.refresh?.();
+}
+$("sound").onclick=unlock;
+const clock=new Intl.DateTimeFormat("pl-PL",{timeStyle:"medium",timeZone:"UTC"});
+const localClock=new Intl.DateTimeFormat("pl-PL",{hour:"2-digit",minute:"2-digit"});
+const localDate=new Intl.DateTimeFormat("pl-PL",{dateStyle:"full"});
+let active=Date.now();
+function wake(){
+    active=Date.now();$("saver").hidden=true;
+}
+$("wake").onclick=wake;
+function exitKiosk(){
+    document.body.classList.remove("kiosk");
+    if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+}
+$("kiosk").onclick=()=>{
+    document.body.classList.add("kiosk");location.hash="radar";
+    document.documentElement.requestFullscreen?.().catch(()=>{});
+};
+document.addEventListener("fullscreenchange",()=>{if(!document.fullscreenElement)document.body.classList.remove("kiosk");});
+document.addEventListener("keydown",event=>{
+    if(event.key==="Escape"){wake();exitKiosk();}
+    active=Date.now();
+});
+document.addEventListener("pointermove",()=>active=Date.now(),{passive:true});
+document.addEventListener("pointerdown",()=>active=Date.now(),{passive:true});
+function clockTick(){
+    const now=new Date();
+    $("clock").textContent=clock.format(now)+" UTC";
+    $("saver-clock").textContent=localClock.format(now);
+    $("saver-date").textContent=localDate.format(now);
+    if(settings.idle>0&&now.getTime()-active>=settings.idle*60000&&$("notification").hidden){
+        if($("saver").hidden){$("saver").hidden=false;$("wake").focus();}
+    }
+    applyTheme();reconcileQuiet();
+}
+clockTick();
+setInterval(clockTick,1000);
+applyTheme();
+const [site,favorites]=await Promise.allSettled(["/api/site","/api/favorites"].map(path=>get(path,AbortSignal.timeout(3800))));
+if(site.status==="fulfilled")state.site=site.value;
+if(favorites.status==="fulfilled")state.favorites=new Set(favorites.value);
+addEventListener("hashchange",open);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)void poll();});
+await Promise.all([open(),poll()]);
+setInterval(poll,5000);
+setInterval(()=>{if(view==="dashboard"&&!document.hidden&&!$("screen").contains(document.activeElement))void open();},30000);
+if("serviceWorker" in navigator&&window.isSecureContext)navigator.serviceWorker.register("/sw.js").catch(()=>{});

@@ -16,6 +16,12 @@ services:
       TZ: ${TZ:-Europe/Warsaw}
     volumes:
       - radar-history:/data
+      - type: bind
+        source: ${RADAR_AUDIO_HOST:-/opt/adsb/audio}
+        target: /audio
+        read_only: true
+        bind:
+          create_host_path: false
     ports:
       - "127.0.0.1:8090:8090"
     networks:
@@ -35,3 +41,4 @@ networks:
     name: ${RADAR_NETWORK:-adsb_adsb-net}
 volumes:
   radar-history:
+

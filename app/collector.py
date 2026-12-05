@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from urllib.request import urlopen
 from contextlib import closing
+import operations
 DB=os.environ.get("RADAR_DB","/data/history.sqlite")
 FEED=os.environ.get("RADAR_FEED","http://tar1090/data/aircraft.json")
 TZ_NAME = os.environ.get("TZ", "Europe/Warsaw")
@@ -31,6 +32,7 @@ def init():
         PRIMARY KEY(day,hex))""")
         db.execute("""CREATE TABLE IF NOT EXISTS positions (bucket INTEGER, hex TEXT, lat REAL, lon REAL, alt_ft REAL, speed_kt REAL, PRIMARY KEY(bucket,hex)) WITHOUT ROWID""")
         db.execute("CREATE INDEX IF NOT EXISTS positions_hex ON positions(hex,bucket)")
+        operations.init(db)
 def number(v):
     return v if type(v) in (int,float) and math.isfinite(v) else None
 def current_feed():
@@ -48,7 +50,8 @@ def ingest(data, now, trim=False):
     raw = data["aircraft"]
     if not isinstance(raw, list) or len(raw) > 5000:
         raise ValueError("Invalid aircraft list")
-    day = datetime.fromtimestamp(now, TZ).date().isoformat()
+    observed = datetime.fromtimestamp(now, TZ)
+    day = observed.date().isoformat()
     rows, positions, snapshot = [], [], []
     for aircraft in raw:
         if not isinstance(aircraft, dict):
@@ -87,6 +90,7 @@ def ingest(data, now, trim=False):
         paused = (allocated - reusable) * page_size >= MAX_DB_BYTES
         if not paused:
             db.executemany("INSERT OR IGNORE INTO positions VALUES(?,?,?,?,?,?)", positions)
+        operations.observe(db, snapshot, now, day, observed.hour)
         if trim and RETENTION_DAYS:
             db.execute("DELETE FROM positions WHERE bucket IN (SELECT DISTINCT bucket FROM positions WHERE bucket < ? ORDER BY bucket LIMIT 120)", (int(now)-RETENTION_DAYS*86400,))
     live = snapshot
@@ -111,3 +115,4 @@ def collect():
         except Exception as error:
             status.update(error=type(error).__name__)
         time.sleep(10)
+

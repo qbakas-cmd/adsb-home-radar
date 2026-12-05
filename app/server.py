@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import collector
 import mqtt
+import operations
 from collector import connect, status
 from metadata import lookup
 
@@ -44,13 +45,42 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
+    def do_POST(self):
+        actions = {"/api/site": operations.save_site, "/api/favorites": operations.save_favorite,
+                   "/api/import": operations.import_frame}
+        action = actions.get(self.path)
+        if action is None:
+            self.send_error(404)
+            return
+        if self.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
+            self.send_error(403)
+            return
+        if self.headers.get_content_type() != "application/json":
+            self.send_error(415)
+            return
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 8 * 1024 * 1024:
+                self.send_error(413)
+                return
+            data = json.loads(self.rfile.read(size))
+            if not isinstance(data, dict):
+                raise ValueError("Oczekiwano obiektu JSON")
+            with closing(connect()) as db, db:
+                db.execute("BEGIN IMMEDIATE")
+                result = action(db, data)
+        except (ValueError, RecursionError):
+            self.send_json({"error": "Nieprawidłowe dane lub format importu"}, 400)
+            return
+        self.send_json(result)
+
     def do_HEAD(self):
         self.do_GET()
 
     def do_GET(self):
         try:
             self.route()
-        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+        except (ConnectionError, TimeoutError):
             return
 
     def route(self):
@@ -69,7 +99,8 @@ class Handler(BaseHTTPRequestHandler):
             if not filename.is_file() or filename.stat().st_size > 4 * 1024 * 1024:
                 self.send_error(404)
                 return
-            content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+            content_type = {"mp3":"audio/mpeg","webmanifest":"application/manifest+json"}.get(filename.suffix[1:])
+            content_type = content_type or mimetypes.guess_type(filename)[0] or "application/octet-stream"
             self.send_bytes(filename.read_bytes(), content_type)
             return
         if path == "/api/export":
@@ -92,6 +123,19 @@ class Handler(BaseHTTPRequestHandler):
             if result is None:
                 self.send_json({"error":"Brak metadanych"}, 404)
                 return
+        elif path == "/api/site":
+            with closing(connect()) as db:
+                result = operations.site(db)
+        elif path == "/api/favorites":
+            with closing(connect()) as db:
+                result = [r[0] for r in db.execute("SELECT hex FROM favorites ORDER BY hex")]
+        elif path == "/api/coverage":
+            with closing(connect()) as db:
+                result = operations.coverage(db)
+        elif path == "/api/audio":
+            result = [key for key in ("military", "rare", "rescue", "emergency", "favorite",
+                                      "startup", "offline", "online", "test")
+                      if (AUDIO / (key + ".mp3")).is_file()]
         elif path=="/api/days":
             with closing(connect()) as db, db:
                 result=[dict(r) for r in db.execute("SELECT day,count(*) AS aircraft FROM daily GROUP BY day ORDER BY day DESC LIMIT 90")]
@@ -103,9 +147,25 @@ class Handler(BaseHTTPRequestHandler):
         elif path=="/api/records":
             with closing(connect()) as db:
                 result={key:[dict(r) for r in db.execute("SELECT * FROM daily WHERE "+col+" IS NOT NULL ORDER BY "+col+" "+order+" LIMIT 10")] for key,col,order in [("highest","max_alt_ft","DESC"),("lowest","min_alt_ft","ASC"),("fastest","max_speed_kt","DESC")]}
+                result.update(operations.extra_records(db))
+        elif path=="/api/summaries":
+            with closing(connect()) as db:
+                result = operations.summaries(db)
         elif path=="/api/collection":
             with closing(connect()) as db:
-                result=[dict(r) for r in db.execute("SELECT hex,min(first) AS first,max(last) AS last,count(*) AS days,max(max_alt_ft) AS max_alt_ft,max(max_speed_kt) AS max_speed_kt FROM daily GROUP BY hex ORDER BY last DESC LIMIT 1000")]
+                result=[dict(r) for r in db.execute("""WITH stats AS (
+                    SELECT hex,min(first) first,max(last) last,count(*) days,
+                           max(max_alt_ft) max_alt_ft,max(max_speed_kt) max_speed_kt
+                    FROM daily GROUP BY hex
+                ), ids AS (
+                    SELECT hex FROM stats UNION SELECT hex FROM aircraft_catalog
+                    UNION SELECT hex FROM favorites
+                )
+                SELECT ids.hex,COALESCE(c.first,s.first) first,max(COALESCE(c.last,0),COALESCE(s.last,0)) last,
+                    s.days,s.max_alt_ft,s.max_speed_kt,c.registration,c.model,c.type,c.military,c.visits,
+                    f.hex IS NOT NULL favorite
+                FROM ids LEFT JOIN stats s USING(hex) LEFT JOIN aircraft_catalog c USING(hex)
+                LEFT JOIN favorites f USING(hex) ORDER BY favorite DESC,last DESC LIMIT 1000""")]
         elif path=="/api/track":
             h=parse_qs(url.query).get("hex",[""])[0].lower()
             if not re.fullmatch("[0-9a-f]{6}",h):
@@ -145,3 +205,4 @@ if __name__ == "__main__":
     threading.Thread(target=collector.collect, daemon=True).start()
     mqtt.start()
     Server(("0.0.0.0", 8090), Handler).serve_forever()
+
