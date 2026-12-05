@@ -26,6 +26,22 @@ export function geometry(site, point) {
     const bearing=(Math.atan2(Math.sin(d)*Math.cos(b), Math.cos(a)*Math.sin(b)-Math.sin(a)*Math.cos(b)*Math.cos(d))/rad+360)%360;
     return {km,bearing};
 }
+export function destination(site, distance, bearing) {
+    const angular=distance/6371, direction=bearing*rad, start=site.lat*rad;
+    const lat=Math.asin(Math.sin(start)*Math.cos(angular)+Math.cos(start)*Math.sin(angular)*Math.cos(direction));
+    const delta=Math.atan2(Math.sin(direction)*Math.sin(angular)*Math.cos(start),
+        Math.cos(angular)-Math.sin(start)*Math.sin(lat));
+    return {lat:lat/rad,lon:((site.lon+delta/rad+540)%360)-180};
+}
+export function approach(site, plane) {
+    if(!Number.isFinite(plane.track)||!(plane.gs>0))return null;
+    const {km,bearing}=geometry(site,plane), relative=(plane.track-bearing)*rad;
+    const velocity=plane.gs*1.852/60;
+    const minutes=-km*Math.cos(relative)/velocity;
+    if(minutes<0||minutes>15)return null;
+    const nearest=km*Math.abs(Math.sin(relative));
+    return nearest<=5?{minutes,nearest}:null;
+}
 export function altitude(plane) {
     const value=plane.alt_geom ?? plane.alt_baro;
     return Number.isFinite(value) ? value*.3048 : null;

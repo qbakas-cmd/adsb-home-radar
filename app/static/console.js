@@ -1,6 +1,6 @@
 import {$,el,get,state,settings,applyTheme} from "./ui.js";
-import {svg,geometry} from "./plots.js";
-import {observeAlerts,feedTransition,unlock,reconcileQuiet} from "./audio-alerts.js";
+import {svg,geometry,destination} from "./plots.js";
+import {observeAlerts,feedTransition,unlock,reconcileQuiet,demo} from "./audio-alerts.js";
 import * as screens from "./screens.js";
 
 const paths={
@@ -94,6 +94,32 @@ async function poll(){
     }finally{polling=false;}
     state.refresh?.();
 }
+let demoTimer=0;
+state.stopDemo=()=>{
+    clearInterval(demoTimer);
+    state.demoPlane=null;
+    state.demoTrail=[];
+    state.refresh?.();
+};
+state.startDemo=()=>{
+    state.stopDemo();
+    location.hash="radar";
+    const start=Date.now(), edge=settings.range*.9;
+    let announced=false;
+    function frame(){
+        const progress=(Date.now()-start)/36000;
+        if(progress>=1){state.stopDemo();return;}
+        const east=edge*(2*progress-1),north=Math.min(settings.range*.28,12);
+        const point=destination(state.site,Math.hypot(east,north),Math.atan2(east,north)*180/Math.PI);
+        state.demoPlane={...point,hex:"000000",flight:"DEMO A380",track:90,t:"A388",alt_baro:14500,gs:250,demo:true};
+        state.demoTrail.push(point);
+        if(state.demoTrail.length>20)state.demoTrail.shift();
+        if(!announced&&Math.hypot(east,north)<=settings.alertsRange){announced=true;demo("rare");}
+        state.refresh?.();
+    }
+    frame();
+    demoTimer=setInterval(frame,420);
+};
 $("sound").onclick=unlock;
 const clock=new Intl.DateTimeFormat("pl-PL",{timeStyle:"medium",timeZone:"UTC"});
 const localClock=new Intl.DateTimeFormat("pl-PL",{hour:"2-digit",minute:"2-digit"});

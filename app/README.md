@@ -51,7 +51,7 @@ Wykonuj polecenia z katalogu, z którego działa obecne Compose. Zachowaj jego n
 
 Migracja tworzy nowe tabele obok `daily` i `positions`. Jest powtarzalna. Kolektor zapisuje przyrostowo kolekcję, rekordy i maksima w 72 sektorach, w czterech przedziałach wysokości. Każda para współrzędnych ma własną historię pokrycia. Preferencje interfejsu i dźwięku pozostają w przeglądarce.
 
-Na tym samym originie użyj **Ustawienia → Importuj dane z tej przeglądarki**. Z innego originu pobierz wcześniej eksport LAB JSON z ramki. Aby dołączyć tamtejsze archiwum, zapisz JSON w formacie `{"lab": <eksport LAB>, "history": <dane localStorage z klucza adsbHistoryV2>}` i wczytaj plik w Ustawieniach. Import obsługuje kolekcję, ulubione, sektory i powiązane dane dzienne oraz wyniki. Powtórzenie importu nie zwiększa liczników. Import starszych danych łączy rekordy po dacie i ICAO, a zasięgi po lokalizacji i sektorze. Pliki zawierające lokalizację oraz archiwum trzymaj prywatnie. Starsze trasy z ramki są metadanymi. Replay korzysta z trajektorii zapisanych przez kolektor.
+Na tym samym originie użyj **Ustawienia → Importuj dane z tej przeglądarki**. Z innego originu pobierz eksport LAB JSON lub eksport archiwum z ramki. Każdy z tych plików możesz wczytać osobno. Aby przesłać oba za jednym razem, zapisz JSON w formacie `{"lab": <eksport LAB>, "history": <dane localStorage z klucza adsbHistoryV2>}` i wczytaj plik w Ustawieniach. Import obsługuje kolekcję, ulubione, sektory i powiązane dane dzienne oraz wyniki. Powtórzenie importu nie zwiększa liczników. Import starszych danych łączy rekordy po dacie i ICAO, a zasięgi po lokalizacji i sektorze. Pliki zawierające lokalizację oraz archiwum trzymaj prywatnie. Starsze trasy z ramki są metadanymi. Replay korzysta z trajektorii zapisanych przez kolektor.
 
 ### Nagrania i MQTT
 
@@ -86,7 +86,7 @@ Zatrzymaj usługę, wróć do poprzedniego commita Compose i wskaż zachowany ob
 ## Wykonane testy
 
 - `python -m unittest -v`: sześć testów przeszło, w tym schemat Alpha, zachowanie danych, limit zapisu, kopia SQLite, API, trwałe ulubione, izolacja zasięgu według lokalizacji oraz powtórny import.
-- Chrome na symulowanym ruchu: wszystkie dziesięć widoków, wybór samolotu, zapis ulubionego, Replay z animacją i suwakiem, Heatmap, SkyView, import z pamięci przeglądarki, symulowany alert i wejście oraz wyjście z kiosku. Dashboard mieścił się przy 1366 × 768. Przy 390 × 844 radar i nawigacja nie powodowały poziomego przewijania.
+- Chrome na symulowanym ruchu: wszystkie dziesięć widoków, wybór samolotu, zapis ulubionego, Replay z animacją i suwakiem, Heatmap, SkyView, import z pamięci przeglądarki, symulowany alert, przelot DEMO bez zapisu i wejście oraz wyjście z kiosku. Dashboard mieścił się przy 1366 × 768. Przy 390 × 844 radar i nawigacja nie powodowały poziomego przewijania.
 - Chrome odtworzył wszystkie dziewięć plików MP3 z syntetycznym sygnałem ciszy i aktywował service worker na localhost. Test korzystał wyłącznie z danych symulowanych i plików testowych. Zrzuty przedstawiają publiczną lokalizację demonstracyjną.
 
 ## Checklista odbiornika

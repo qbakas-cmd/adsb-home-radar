@@ -1,5 +1,5 @@
 import {el,button,section,link,table,control,select,value,date,get,post,chart,state,settings,set,applyTheme,metadata,favorite} from "./ui.js";
-import {scope,targets,geometry,altitude,color,svg,map,reception,sky,planePath,rad} from "./plots.js";
+import {scope,targets,geometry,altitude,color,svg,map,reception,sky,planePath,approach} from "./plots.js";
 import {voices,preview,demo,reconcileQuiet} from "./audio-alerts.js";
 const hexPattern=/^[0-9a-f]{6}$/;
 const time=new Intl.DateTimeFormat("pl-PL",{timeStyle:"medium"});
@@ -48,6 +48,7 @@ export function radar(root){
     select(controls,"Skala",[[20,"20 km"],[50,"50 km"],[100,"100 km"],[200,"200 km"],[400,"400 km"]],
         settings.range,n=>{set("range",Number(n));drawScope();update();});
     const plot=chart(stage,"-282 -278 564 556","Radar, północ i odległość samolotów","scope-svg");
+    const demoMark=button(controls,"DEMO · Zakończ",()=>state.stopDemo?.());demoMark.hidden=true;
     const footer=el(stage,"div",undefined,"scope-foot");
     for(const [name,tint] of [["Cywilne","var(--accent)"],["Nisko / ziemia","var(--warning)"],
         ["Wojskowe","#c3a5fa"],["Śmigłowce","#a0dda6"],["Cargo","#80b5ff"],["Alarm","var(--danger)"]]){
@@ -61,10 +62,11 @@ export function radar(root){
     const drawScope=()=>display=scope(plot,state.site,settings.range,settings.rotation,settings.cities);
     function choose(hex) {state.selected=hex;update();}
     function update(){
-        const visible=state.aircraft.map(p=>({p,km:geometry(state.site,p).km}))
+        demoMark.hidden=!state.demoPlane;
+        const visible=(state.demoPlane?[...state.aircraft,state.demoPlane]:state.aircraft).map(p=>({p,km:geometry(state.site,p).km}))
             .filter(x=>x.km<=settings.range).sort((a,b)=>a.km-b.km);
         const shown=visible.slice(0,200).map(({p})=>p);
-        targets(display,shown,state.trails,state.selected,settings.rotation,settings.range,choose);
+        targets(display,shown,state.demoPlane?new Map([...state.trails,[state.demoPlane.hex,state.demoTrail]]):state.trails,state.selected,settings.rotation,settings.range,choose);
         title.textContent="Ruch w zasięgu · "+visible.length;
         const scroll=list.scrollTop, focus=document.activeElement?.dataset?.track;
         list.replaceChildren();
@@ -84,7 +86,8 @@ export function radar(root){
         const plane=shown.find(p=>p.hex===state.selected);
         if(!card.contains(document.activeElement)||card.dataset.hex!==state.selected){
             card.replaceChildren();card.dataset.hex=state.selected;
-            if(plane)detail(card,plane);
+            if(plane?.demo)small(card,"DEMO · "+callsign(plane)+" · "+height(plane)+" · "+speed(plane));
+            else if(plane)detail(card,plane);
             else small(card,"Wybierz samolot na radarze lub na liście.");
         }
     }
@@ -353,6 +356,15 @@ export async function diagnostics(root,signal){
     else small(logs,"Brak zarejestrowanych alertów.");
     const demoButtons=el(logs,"div",undefined,"controls");
     for(const key of ["military","rare","rescue","emergency","favorite"])button(demoButtons,"DEMO · "+voices[key],()=>demo(key));
+    button(demoButtons,"DEMO · Przelot na radarze",()=>state.startDemo?.());
+    const cpa=section(root,"Prognozowane zbliżenia · 15 minut");
+    cpa.parentElement.style.marginTop="12px";
+    const approaches=state.aircraft.map(p=>({p,result:approach(state.site,p)})).filter(item=>item.result)
+        .sort((a,b)=>a.result.minutes-b.result.minutes).slice(0,12);
+    if(approaches.length)table(cpa,["Samolot","Za min","Odległość pozioma"],approaches.map(({p,result})=>
+        [callsign(p),result.minutes.toFixed(1),result.nearest.toFixed(2)+" km"]));
+    else small(cpa,"Brak przewidywanych przelotów w promieniu 5 km.");
+    small(cpa,"Prognoza geometryczna zakłada stały kurs i prędkość.");
 }
 export function options(root,signal){
     const grid=el(root,"div",undefined,"settings-grid");

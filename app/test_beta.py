@@ -93,6 +93,7 @@ class BetaTests(unittest.TestCase):
         with closing(collector.connect()) as db, db:
             for _ in range(2):
                 operations.import_frame(db, payload)
+            operations.import_frame(db, payload["history"])
             self.assertEqual(db.execute("SELECT visits FROM aircraft_catalog").fetchone()[0], 5)
             self.assertEqual(db.execute("SELECT count(*) FROM favorites").fetchone()[0], 1)
             self.assertEqual(operations.coverage(db)[0]["km"], 142)

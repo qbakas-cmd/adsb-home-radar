@@ -155,6 +155,8 @@ def observe(db, aircraft, now, day, hour):
 def import_frame(db, payload):
     lab = payload.get("lab", payload)
     history = payload.get("history", {})
+    if not history and any(re.fullmatch(r"\d{4}-\d{2}-\d{2}", key) for key in payload):
+        history = payload
     if not isinstance(lab, dict) or not isinstance(history, dict):
         raise ValueError("Oczekiwano archiwum JSON ramki")
     planes, favorites, sites = (lab.get(key, default) for key, default in
