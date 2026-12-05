@@ -1,4 +1,6 @@
-# ADS-B Home Radar · Beta 0.9.3 Command Center
+# ADS-B Flight Center · Beta 0.9.4 Intelligence & Collection
+
+Zobacz [instrukcję aktualizacji i powrotu do 0.9.3](UPGRADE-094.md).
 
 ## Porównanie projektu i aplikacji
 
