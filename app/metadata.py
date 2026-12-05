@@ -12,6 +12,20 @@ LOCK = threading.Lock()
 SLOTS = threading.BoundedSemaphore(4)
 
 
+def military_flag(flags):
+    # The local database publishes "MIL/interesting/PIA/LADD" in display order.
+    # The live feed uses the numerical readsb bitmask (military is bit 0).
+    if isinstance(flags, str):
+        flags = flags.strip()
+        if len(flags) in (3, 4) and set(flags) <= {"0", "1"}:
+            return int(flags[0])
+        if flags.isdecimal() and len(flags) <= 3:
+            return int(flags) & 1
+    if type(flags) is int:
+        return flags & 1
+    return None
+
+
 def lookup(hex_code):
     now = time.monotonic()
     with LOCK:
@@ -25,8 +39,8 @@ def lookup(hex_code):
         try:
             with urlopen(f"{BASE}/{hex_code}", timeout=3) as response:
                 raw = json.loads(response.read(32769))
-            value = {key: item for key, item in raw.items()
-                     if key in {"registration", "icao_type", "model", "manufacturer", "registered_owner", "flags"}
+            value = {key: item.strip()[:160] if isinstance(item, str) else item for key, item in raw.items()
+                     if key in {"registration", "icao_type", "model", "manufacturer", "registered_owner", "flags", "operator", "operator_icao"}
                      and (isinstance(item, str) or type(item) is int)}
         except (OSError, ValueError, AttributeError):
             value = None
@@ -38,3 +52,4 @@ def lookup(hex_code):
         return value
     finally:
         SLOTS.release()
+

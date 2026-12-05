@@ -13,11 +13,15 @@ from urllib.parse import parse_qs, urlsplit
 import collector
 import mqtt
 import operations
+import visual_data
+from collections import OrderedDict
 from collector import connect, status
-from metadata import lookup
+from metadata import lookup, military_flag
 
 STATIC = Path(__file__).with_name("static")
 AUDIO = Path(os.environ.get("RADAR_AUDIO_DIR", "/audio"))
+MAP_QUERY = threading.BoundedSemaphore(1)
+MAP_CACHE = OrderedDict()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -69,6 +73,11 @@ class Handler(BaseHTTPRequestHandler):
             with closing(connect()) as db, db:
                 db.execute("BEGIN IMMEDIATE")
                 result = action(db, data)
+                if action is operations.import_frame:
+                    db.execute("INSERT OR IGNORE INTO aircraft_identity(hex) SELECT hex FROM aircraft_catalog")
+                    db.execute("INSERT OR IGNORE INTO aircraft_identity(hex) SELECT hex FROM favorites")
+                elif action is operations.save_favorite and result["enabled"]:
+                    db.execute("INSERT OR IGNORE INTO aircraft_identity(hex) VALUES (?)", (result["hex"],))
         except (ValueError, RecursionError):
             self.send_json({"error": "Nieprawidłowe dane lub format importu"}, 400)
             return
@@ -112,7 +121,7 @@ class Handler(BaseHTTPRequestHandler):
                             "application/json", download="adsb-history.json")
             return
         if path=="/health":
-            result={**status, "mqtt": mqtt.state, "version":"0.9.0-beta"}
+            result={**status, "mqtt": mqtt.state, "version":"0.9.1-beta"}
         elif path=="/api/feed":
             result=collector.current_feed()
             if result is None:
@@ -120,6 +129,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
         elif re.fullmatch(r"/aircraft-db/aircraft/[0-9a-f]{6}", path):
             result=lookup(path.rsplit("/", 1)[1])
+            if result and "flags" in result:
+                result = {**result, "military": military_flag(result["flags"])}
             if result is None:
                 self.send_json({"error":"Brak metadanych"}, 404)
                 return
@@ -144,6 +155,43 @@ class Handler(BaseHTTPRequestHandler):
                 result=[dict(r) for r in db.execute("SELECT * FROM daily ORDER BY last DESC LIMIT 100")]
         elif path=="/api/live":
             result=(collector.current_feed() or {}).get("aircraft", [])
+        elif path=="/api/gallery":
+            try:
+                with closing(connect()) as db:
+                    result = visual_data.gallery(db, parse_qs(url.query))
+            except ValueError:
+                self.send_json({"error":"Nieprawidłowa strona"}, 400)
+                return
+        elif path=="/api/visual-map":
+            query = parse_qs(url.query)
+            key = (query.get("period", ["24h"])[0], query.get("mode", ["density"])[0])
+            if key[0] not in visual_data.PERIODS or key[1] not in ("density","tracks"):
+                self.send_json({"error":"Nieprawidłowy okres lub tryb"}, 400)
+                return
+            if not MAP_QUERY.acquire(blocking=False):
+                self.send_json({"error":"Mapa jest już przeliczana"}, 503)
+                return
+            try:
+                now = time.time()
+                cached = MAP_CACHE.get(key)
+                if cached and now-cached[0]<60:
+                    result = cached[1]
+                else:
+                    with closing(connect()) as db:
+                        result = visual_data.map_history(db, *key, now)
+                    MAP_CACHE[key] = (now,result)
+                    MAP_CACHE.move_to_end(key)
+                    if len(MAP_CACHE)>4:
+                        MAP_CACHE.popitem(last=False)
+            finally:
+                MAP_QUERY.release()
+        elif path=="/api/records" and "period" in parse_qs(url.query):
+            try:
+                with closing(connect()) as db:
+                    result = visual_data.records(db, parse_qs(url.query)["period"][0], collector.TZ, time.time())
+            except ValueError:
+                self.send_json({"error":"Nieprawidłowy okres"}, 400)
+                return
         elif path=="/api/records":
             with closing(connect()) as db:
                 result={key:[dict(r) for r in db.execute("SELECT * FROM daily WHERE "+col+" IS NOT NULL ORDER BY "+col+" "+order+" LIMIT 10")] for key,col,order in [("highest","max_alt_ft","DESC"),("lowest","min_alt_ft","ASC"),("fastest","max_speed_kt","DESC")]}
@@ -203,6 +251,7 @@ class Server(ThreadingHTTPServer):
 if __name__ == "__main__":
     collector.init()
     threading.Thread(target=collector.collect, daemon=True).start()
+    threading.Thread(target=collector.enrich_catalog, daemon=True).start()
     mqtt.start()
     Server(("0.0.0.0", 8090), Handler).serve_forever()
 

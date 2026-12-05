@@ -1,6 +1,9 @@
 import {el,button,section,link,table,control,select,value,date,get,post,chart,state,settings,set,applyTheme,metadata,favorite} from "./ui.js";
 import {scope,targets,geometry,altitude,color,svg,map,reception,sky,planePath,approach} from "./plots.js";
 import {voices,preview,demo,reconcileQuiet} from "./audio-alerts.js";
+import {radarCard} from "./visual-views.js";
+export {spot,records} from "./visual-views.js";
+export {heatmap} from "./history-map.js";
 const hexPattern=/^[0-9a-f]{6}$/;
 const time=new Intl.DateTimeFormat("pl-PL",{timeStyle:"medium"});
 const deploymentNote="Dane lokalne · tar1090";
@@ -39,7 +42,7 @@ function detail(root,p,code= p.hex){
     button(actions,"Odtwórz",()=>toReplay(code));
     button(actions,"Karta",()=>{state.catalogHex=code;location.hash="spot";});
 }
-export function radar(root){
+export function radar(root,signal){
     const layout=el(root,"div",undefined,"radar-layout");
     const stage=el(layout,"section",undefined,"panel stage");
     const top=el(stage,"div",undefined,"panel-head");
@@ -48,6 +51,7 @@ export function radar(root){
     select(controls,"Skala",[[20,"20 km"],[50,"50 km"],[100,"100 km"],[200,"200 km"],[400,"400 km"]],
         settings.range,n=>{set("range",Number(n));drawScope();update();});
     const plot=chart(stage,"-282 -278 564 556","Radar, północ i odległość samolotów","scope-svg");
+    const floating=radarCard(stage,plot,signal);
     const demoMark=button(controls,"DEMO · Zakończ",()=>state.stopDemo?.());demoMark.hidden=true;
     const footer=el(stage,"div",undefined,"scope-foot");
     for(const [name,tint] of [["Cywilne","var(--accent)"],["Nisko / ziemia","var(--warning)"],
@@ -60,7 +64,12 @@ export function radar(root){
     const card=el(traffic,"div",undefined,"detail flow");
     let display;
     const drawScope=()=>display=scope(plot,state.site,settings.range,settings.rotation,settings.cities);
-    function choose(hex) {state.selected=hex;update();}
+    function choose(hex) {
+        state.selected=hex;
+        const plotBounds=plot.getBoundingClientRect();
+        if(innerWidth<=650&&(plotBounds.top<0||plotBounds.bottom>innerHeight))plot.scrollIntoView({block:"center"});
+        update();
+    }
     function update(){
         demoMark.hidden=!state.demoPlane;
         const visible=(state.demoPlane?[...state.aircraft,state.demoPlane]:state.aircraft).map(p=>({p,km:geometry(state.site,p).km}))
@@ -84,6 +93,7 @@ export function radar(root){
         if(!shown.length)small(list,"Brak aktualnych pozycji w tej skali.");
         list.scrollTop=scroll;if(focus)buttons.get(focus)?.focus({preventScroll:true});
         const plane=shown.find(p=>p.hex===state.selected);
+        floating(plane);
         if(!card.contains(document.activeElement)||card.dataset.hex!==state.selected){
             card.replaceChildren();card.dataset.hex=state.selected;
             if(plane?.demo)small(card,"DEMO · "+callsign(plane)+" · "+height(plane)+" · "+speed(plane));
@@ -131,85 +141,6 @@ export async function dashboard(root,signal){
         table(events,["Czas","Kategoria","Zdarzenie"],state.alerts.slice(0,1).map(a=>[time.format(a.now),voices[a.key],a.label]));
     }
 }
-async function photograph(hex,signal){
-    const response=await fetch("https://api.planespotters.net/pub/photos/hex/"+hex,{signal});
-    if(!response.ok)return;
-    const data=await response.json();
-    return data.photos?.[0];
-}
-function routeDetail(root,row,signal){
-    const call=state.aircraft.find(p=>p.hex===row.hex)?.flight;
-    if(!call||!/^[A-Z0-9]{2,12}$/i.test(call))return;
-    fetch("https://api.adsbdb.com/v0/callsign/"+encodeURIComponent(call),{signal}).then(r=>r.json()).then(data=>{
-        const route=data.response?.flightroute;
-        if(!root.isConnected||!route?.origin||!route.destination)return;
-        small(root,[route.airline?.name,[route.origin.iata_code||route.origin.name,route.destination.iata_code||route.destination.name].join(" → ")].filter(Boolean).join(" · "));
-    }).catch(()=>{});
-}
-export async function spot(root,signal){
-    const rows=await get("/api/collection",signal);
-    signal.throwIfAborted();
-    const layout=el(root,"div",undefined,"catalog-layout");
-    const browse=section(layout,"Kolekcja · "+rows.length);
-    const tools=el(browse,"div",undefined,"controls");
-    const filter=control(tools,"Szukaj",{type:"search",value:""});
-    const only=control(tools,"Ulubione",{type:"checkbox",value:false});
-    const list=el(browse,"div",undefined,"catalog-list");
-    const info=section(layout,"Wybrany egzemplarz");
-    let controller=null;
-    signal.addEventListener("abort",()=>controller?.abort(),{once:true});
-    function render(row){
-        controller?.abort();controller=new AbortController();
-        const s=AbortSignal.any([signal,controller.signal,AbortSignal.timeout(8000)]);
-        info.replaceChildren();
-        const title=el(info,"h2",row.model||row.type||row.hex.toUpperCase());
-        const sub=small(info,[row.hex.toUpperCase(),row.registration].filter(Boolean).join(" · "));
-        const photoArea=el(info,"div");
-        const about=small(info,"");
-        small(info,"Pierwsza obserwacja · "+date(row.first));
-        small(info,"Ostatnia obserwacja · "+date(row.last));
-        small(info,"Dni z detekcją · "+(row.days??"—")+"  /  Przeloty w katalogu · "+(row.visits??"—"));
-        const actions=el(info,"div",undefined,"controls");
-        favoriteButton(actions,row.hex);button(actions,"Flight Replay",()=>toReplay(row.hex));
-        button(actions,"Pobierz zdjęcie",async()=>{
-            photoArea.replaceChildren();const status=small(photoArea,"Pobieranie zdjęcia…");
-            try{
-                const image=await photograph(row.hex,AbortSignal.any([signal,controller.signal,AbortSignal.timeout(8000)]));
-                const src=image?.thumbnail_large?.src||image?.thumbnail?.src;
-                if(!photoArea.isConnected||!status.isConnected)return;
-                if(!/^https:\/\//.test(src||"")){status.textContent="Brak zdjęcia w Planespotters.net.";return;}
-                status.remove();
-                const img=el(photoArea,"img",undefined,"picture");img.alt="Zdjęcie samolotu "+row.hex.toUpperCase();img.src=src;
-                img.onerror=()=>{img.remove();small(photoArea,"Zdjęcie jest niedostępne.");};
-                small(photoArea,(image.photographer||"Autor nieznany")+" · Planespotters.net");
-            }catch{if(status.isConnected)status.textContent="Nie udało się pobrać zdjęcia.";}
-        });
-        button(actions,"Sprawdź trasę",()=>routeDetail(info,row,s));
-        metadata(row.hex,s).then(m=>{
-            if(s.aborted||!title.isConnected)return;
-            title.textContent=m.model||row.model||row.type||row.hex.toUpperCase();
-            sub.textContent=[row.hex.toUpperCase(),m.registration||row.registration,m.icao_type||row.type].filter(Boolean).join(" · ");
-            about.textContent=[m.manufacturer,m.registered_owner].filter(Boolean).join(" · ");
-        }).catch(()=>{});
-    }
-    function draw(){
-        const query=filter.value.trim().toLowerCase();
-        list.replaceChildren();
-        const items=rows.filter(p=>(!only.checked||state.favorites.has(p.hex))&&
-            [p.hex,p.registration,p.model,p.type].join(" ").toLowerCase().includes(query));
-        for(const row of items.slice(0,96)){
-            const b=button(list,undefined,()=>render(row));
-            el(b,"strong",row.model||row.type||row.hex.toUpperCase());
-            el(b,"span",row.registration||row.hex.toUpperCase(),"mono");
-            el(b,"small",(state.favorites.has(row.hex)?"★  ":"")+date(row.last));
-        }
-        if(!items.length)small(list,"Brak pasujących samolotów.");
-        if(items.length>96)small(list,"Widoczne 96 z "+items.length+" · zawęź wyszukiwanie.");
-    }
-    filter.oninput=only.onchange=draw;draw();
-    const first=rows.find(p=>p.hex===state.catalogHex)||rows[0];
-    if(first)render(first);else small(info,"Kolekcja zapełni się po pierwszych obserwacjach.");
-}
 export function replay(root,signal){
     const panel=section(root,"Trajektoria · ostatnie 24 godziny");
     const controls=el(panel,"div",undefined,"controls");
@@ -256,21 +187,6 @@ export function replay(root,signal){
     input.onkeydown=e=>{if(e.key==="Enter")void load();};
     if(state.replay)void load();else small(view,"Wybierz samolot z radaru lub wpisz jego adres ICAO.");
 }
-export async function heatmap(root,signal){
-    const points=await get("/api/heatmap",signal);signal.throwIfAborted();
-    const panel=section(root,"Próbki pozycji · ostatnie 24 godziny");
-    if(!points.length){small(panel,"Brak pozycji w analizowanym oknie.");return;}
-    const drawing=chart(panel,"0 0 840 440","Gęstość próbek na siatce geograficznej");
-    const {x,y}=map(drawing,points), max=Math.max(...points.map(p=>p.samples));
-    const defs=svg(drawing,"defs"), gradient=svg(defs,"radialGradient",{id:"heat"});
-    svg(gradient,"stop",{offset:"0%","stop-color":"var(--warning)","stop-opacity":.8});
-    svg(gradient,"stop",{offset:"90%","stop-color":"var(--warning)","stop-opacity":0});
-    for(const p of [...points].reverse()){
-        const circle=svg(drawing,"circle",{cx:x(p),cy:y(p),r:8+24*Math.sqrt(p.samples/max),fill:"url(#heat)"});
-        svg(circle,"title",{},p.samples+" próbek");
-    }
-    small(panel,"Komórka 0,1° · maksymalnie "+max+" próbek w komórce · podkład lokalny");
-}
 export async function antenna(root,signal){
     const rows=await get("/api/coverage",signal);signal.throwIfAborted();
     const layout=el(root,"div",undefined,"dashboard-split");
@@ -290,57 +206,15 @@ export async function antenna(root,signal){
 export function skyview(root){
     const panel=section(root,"Geometria widoku");
     const tools=el(panel,"div",undefined,"controls");
-    let heading=0,fov=120;
+    let heading=0,fov=120,light="auto";
+    select(tools,"Niebo",[["auto","Automatyczne"],["day","Dzień"],["night","Noc"]],light,v=>{light=v;update();});
     control(tools,"Azymut °",{value:heading,min:0,max:359,step:1,action:n=>{heading=n;update();}});
     control(tools,"Pole widzenia °",{value:fov,min:30,max:180,step:1,action:n=>{fov=n;update();}});
     const drawing=chart(panel,"0 0 840 440","Azymut i kąt wzniesienia widocznych samolotów");
-    const update=()=>sky(drawing,state.aircraft,state.site,heading,fov);
+    const update=()=>sky(drawing,state.aircraft,state.site,heading,fov,light);
     update();
-    small(panel,"Model geometryczny. Widok bez przeszkód terenowych i refrakcji.");
+    small(panel,"Panorama jest ilustracją Beskidów. Pozycje samolotów wynikają z geometrii odbioru. Model nie uwzględnia przesłaniania przez teren.");
     return update;
-}
-export async function records(root,signal){
-    const records=await get("/api/records",signal);signal.throwIfAborted();
-    const tools=el(root,"div",undefined,"controls");
-    const insight=el(root,"div");
-    button(tools,"Godziny, kierunki i trasy · 7 dni",async()=>{
-        insight.hidden=!insight.hidden;
-        if(insight.hidden||insight.children.length)return;
-        try{
-            const data=await get("/api/summaries",signal);
-            signal.throwIfAborted();
-            const report=section(insight,"Zestawienie wykryć");
-            select(report,"Grupuj",[
-                ["hour","Godzina"],["heading","Kierunek"],["airline","Operator"],["route","Trasa"]
-            ],"hour",render);
-            const grid=el(report,"div");
-            function render(key){
-                grid.replaceChildren();
-                if(data[key].length)table(grid,["Zestawienie","Obserwacje"],data[key].slice(0,12).map(r=>[r.label,r.count]));
-                else small(grid,"Brak zapisanych danych.");
-            }
-            render("hour");
-        }catch{if(!signal.aborted)fail(insight);}
-    });
-    insight.hidden=true;
-    const grid=el(root,"div",undefined,"record-grid");
-    grid.style.marginTop="12px";
-    for(const [key,name,field,factor,unit] of [
-        ["highest","Najwyższe przeloty","max_alt_ft",.3048,"m"],
-        ["lowest","Najniższe przeloty","min_alt_ft",.3048,"m"],
-        ["fastest","Najszybsze przeloty","max_speed_kt",1.852,"km/h"],
-        ["closest","Najbliższe pozycje","distance_km",1,"km"],
-        ["slowest","Najwolniejsze przeloty","slow_kt",1.852,"km/h"]
-    ]){
-        const panel=section(grid,name);
-        const rows=(records[key]||[]).map(r=>[r.hex.toUpperCase(),r.callsign||"—",r.day,value(r[field],factor,unit)]);
-        if(rows.length)table(panel,["ICAO","Znak","Dzień","Wynik"],rows,r=>toReplay(r[0].toLowerCase()));
-        else if(key!=="closest")small(panel,"Brak danych. Flota na ziemi jest pomijana.");
-        else{
-            const nearest=[...state.aircraft].sort((a,b)=>geometry(state.site,a).km-geometry(state.site,b).km).slice(0,10);
-            table(panel,["ICAO","Znak","Odległość teraz"],nearest.map(p=>[p.hex.toUpperCase(),callsign(p),distance(p)]),r=>toReplay(r[0].toLowerCase()));
-        }
-    }
 }
 export async function diagnostics(root,signal){
     const [health,audio]=await Promise.all([get("/health",signal),get("/api/audio",signal)]);signal.throwIfAborted();

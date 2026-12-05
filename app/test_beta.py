@@ -107,6 +107,48 @@ class BetaTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 operations.save_site(db, {"lat": None, "lon": 18, "alt": 270})
 
+    def test_gallery_flags_pagination_and_persisted_metadata(self):
+        import visual_data
+        from metadata import military_flag
+        for encoded, expected in (("1000", 1), ("0100", 0), (1, 1), (2, 0), ("9", 1), (None, None)):
+            self.assertEqual(military_flag(encoded), expected)
+        now = time.time()
+        payload = simulated_data(now)
+        payload["aircraft"] = [{**payload["aircraft"][0], "hex": f"b000{i:02x}",
+                                "flight": "LOT101", "t": None, "r": None} for i in range(27)]
+        collector.ingest(payload, now)
+        with closing(collector.connect()) as db, db:
+            visual_data.write_identity(db, "b00004", {"flags": "1000", "registration": "SP-091",
+                                                       "model": "Airbus A330", "icao_type": "A333",
+                                                       "operator": "Test Air", "operator_icao": "TST"}, int(now))
+            self.assertEqual(visual_data.gallery(db, {})["total"], 27)
+            self.assertEqual(len(visual_data.gallery(db, {"page":["2"]})["rows"]), 7)
+            rows = visual_data.gallery(db, {"category":["military"], "model":["A333"],
+                                           "known":["known"], "operator":["Test Air"]})["rows"]
+            self.assertEqual([row["hex"] for row in rows], ["b00004"])
+            self.assertEqual(rows[0]["registration"], "SP-091")
+            self.assertEqual(visual_data.gallery(db, {"known":["unknown"]})["total"], 26)
+        collector.ingest(payload, now+30)
+        live = next(row for row in collector.current_feed()["aircraft"] if row["hex"] == "b00004")
+        self.assertEqual(live["dbFlags"] & 1, 1)
+        self.assertEqual(live["t"], "A333")
+
+    def test_map_counts_and_track_breaks(self):
+        import visual_data
+        bucket = int(time.time()) - 250
+        rows = [(bucket, "a0b1c2", 50.0, 19.0, 1000, 50),
+                (bucket+30, "a0b1c2", 50.04, 19.01, 1000, 50),
+                (bucket+30, "a0b1c3", 50.01, 19.02, 1000, 50),
+                (bucket+200, "a0b1c2", 50.03, 19.01, 1000, 50),
+                (bucket+230, "a0b1c2", 50.04, 19.02, 1000, 50)]
+        with closing(collector.connect()) as db, db:
+            db.executemany("INSERT INTO positions VALUES (?,?,?,?,?,?)", rows)
+            density = visual_data.map_history(db, "1h", "density", bucket+250)
+            tracks = visual_data.map_history(db, "1h", "tracks", bucket+250)
+            self.assertEqual(density["cells"], [[50, 19, 5, 2]])
+            self.assertFalse(density["sampled"])
+            self.assertEqual([len(path) for path in tracks["tracks"]], [2, 2])
+
     def test_http_and_metadata(self):
         now = time.time()
         collector.ingest(simulated_data(now), now-60)
@@ -157,6 +199,10 @@ class BetaTests(unittest.TestCase):
                 return json.load(response)
 
         self.assertEqual(get("/api/collection")[0]["type"], "A320")
+        self.assertEqual(get("/api/gallery")["total"], 2)
+        self.assertEqual(get("/api/visual-map?period=1h&mode=density")["samples"], 4)
+        self.assertEqual(get("/api/visual-map?period=6h&mode=tracks")["aircraft"], 2)
+        self.assertEqual(get("/api/records?period=today")["highest"][0]["callsign"], "BET001")
         self.assertTrue(get("/api/coverage"))
         self.assertEqual(get("/api/records")["closest"][0]["hex"], "a0b1c3")
         self.assertEqual(post("/api/favorites", {"hex": "a0b1c2", "enabled": True})["enabled"], True)

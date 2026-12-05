@@ -91,11 +91,11 @@ export function observeAlerts(aircraft){
         const cs=p.flight||p.hex.toUpperCase();
         if(km>settings.alertsRange)continue;
         const local=state.metadata.get(p.hex);
-        const flags=String(local?.flags??"");
+        const classified=local?.military===1;
         const types=[
             ["emergency",["7500","7600","7700"].includes(String(p.squawk))],
             ["rescue",/^(LPR|RATOWNIK)\s*\d+/i.test(cs)],
-            ["military",Boolean(Number(p.dbFlags)&1)||/^[01]{4}$/.test(flags)&&flags[0]==="1"],
+            ["military",Boolean(Number(p.dbFlags)&1)||classified],
             ["rare",rare.has(p.t||local?.icao_type)],
             ["favorite",state.favorites.has(p.hex)]
         ];

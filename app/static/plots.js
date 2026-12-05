@@ -1,7 +1,7 @@
 const NS = "http://www.w3.org/2000/svg";
 export const rad = Math.PI / 180;
 export const directions = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-const cities = [
+export const cities = [
     ["Katowice",50.2649,19.0238],["Kraków",50.0647,19.9450],["Wrocław",51.1079,17.0385],
     ["Ostrawa",49.8209,18.2625],["Bielsko-Biała",49.8224,19.0584],["Gliwice",50.2945,18.6714],
     ["Częstochowa",50.8118,19.1203],["Opole",50.6751,17.9213],["Żywiec",49.6853,19.1924],
@@ -112,7 +112,7 @@ export function targets(scope, aircraft, trails, active, rotation, range, select
         const tint=color(plane);
         const track=(trails.get(plane.hex)||[]).map(position).filter(p=>p[2]<=range);
         if(track.length>1)svg(layer,"polyline",{points:track.map(([a,b])=>a+","+b).join(" "),fill:"none",stroke:tint,opacity:.43});
-        const marker=svg(layer,"g",{transform:"translate("+x+" "+y+")",role:"button",tabindex:0,"aria-label":plane.flight||plane.hex,style:"cursor:pointer"});
+        const marker=svg(layer,"g",{transform:"translate("+x+" "+y+")",role:"button",tabindex:0,"data-aircraft":plane.hex,"aria-label":plane.flight||plane.hex,style:"cursor:pointer"});
         svg(marker,"circle",{r:active===plane.hex?15:11,fill:"var(--radar)",stroke:active===plane.hex?tint:"transparent"});
         svg(marker,"path",{d:planePath,transform:"rotate("+((Number(plane.track)||0)-rotation)+") scale(.68)",fill:tint});
         let ty=y-9;
@@ -173,30 +173,84 @@ export function reception(root, rows) {
     return colors;
 }
 
-export function sky(root, aircraft, site, heading, fov) {
+const skyBackdrops=new WeakMap();
+
+function mountainSky(root){
     root.replaceChildren();
-    const defs=svg(root,"defs"), gradient=svg(defs,"linearGradient",{id:"sky-gradient",x1:"0",y1:"0",x2:"0",y2:"1"});
-    svg(gradient,"stop",{offset:"0%","stop-color":"var(--radar)"});
-    svg(gradient,"stop",{offset:"100%","stop-color":"var(--surface2)"});
-    svg(root,"rect",{width:840,height:440,fill:"url(#sky-gradient)"});
+    const defs=svg(root,"defs"), gradient=svg(defs,"linearGradient",{id:"beskidy-light",x1:"0",y1:"0",x2:"0",y2:"1"});
+    const stops=[0,48,100].map(offset=>svg(gradient,"stop",{offset:offset+"%"}));
+    const cloud=svg(defs,"linearGradient",{id:"beskidy-cloud",x1:"0",y1:"0",x2:"1",y2:"0"});
+    [0,45,100].forEach((offset,i)=>svg(cloud,"stop",{offset:offset+"%","stop-color":"#f5e7d0","stop-opacity":[0,.18,0][i]}));
+    svg(root,"rect",{width:840,height:440,fill:"url(#beskidy-light)"});
+    const atmosphere=svg(root,"g");
+    const sun=svg(atmosphere,"circle",{cx:688,cy:100,r:18,fill:"#ffd4a2",opacity:.88});
+    const moon=svg(atmosphere,"path",{d:"M696 73a17 17 0 1 0 11 26 18 18 0 0 1-11-26Z",fill:"#d6e8ff"});
+    const stars=svg(atmosphere,"g",{fill:"#dbe9ff"});
+    for(let i=0;i<38;i++)svg(stars,"circle",{cx:((i*179+31)%791)+25,cy:((i*i*197+19)%226)+15,r:i%7? .66:1.32,opacity:i%6/8+.15});
+    const clouds=svg(root,"g",{fill:"url(#beskidy-cloud)"});
+    svg(clouds,"path",{d:"M-13 194Q89 174 205 189T411 204Q295 212 184 200T-13 202Z"});
+    svg(clouds,"path",{d:"M473 239Q574 219 627 225T846 235Q772 247 688 239T473 243Z"});
+    const mountains=[
+        "M0 323 Q50 320 79 298 Q105 279 119 277 Q140 277 152 283 L182 291 Q200 292 211 287 L237 271 Q260 253 279 255 L297 258 Q318 265 337 267 L363 277 Q384 280 407 295 Q439 300 461 306 L507 309 Q539 288 560 271 Q582 260 599 263 L620 274 Q643 284 666 292 L695 301 Q737 309 774 297 L804 282 L840 274 V440 H0Z",
+        "M0 344 L39 330 Q75 314 102 319 Q121 321 138 335 L179 343 Q219 320 254 319 L287 316 Q312 325 327 326 Q364 324 390 315 Q408 309 429 310 L466 322 L502 331 Q536 336 562 324 L607 303 Q632 292 666 305 Q697 320 722 328 L750 331 Q798 318 840 323 V440 H0Z",
+        "M0 367 Q48 342 91 345 L119 354 Q155 369 192 363 L227 350 Q257 339 282 346 L314 357 Q356 368 386 366 L418 350 Q449 341 468 346 L497 356 Q536 371 570 367 L609 351 Q645 334 674 345 L712 360 Q760 370 786 359 Q810 345 840 346 V440 H0Z",
+        "M0 400 Q78 375 129 385 Q164 395 195 392 Q242 379 280 389 L319 400 Q359 409 398 393 Q437 371 461 378 L509 398 Q537 406 574 395 Q622 373 650 380 L704 398 Q737 404 776 391 Q809 378 840 387 V440 H0Z"
+    ].map(d=>svg(root,"path",{d}));
+    const grid=svg(root,"g",{stroke:"#c8edf6","stroke-opacity":.28,"stroke-width":.7});
     for(let deg=0;deg<=90;deg+=15){
-        const y=380-deg*3.85;
-        svg(root,"line",{x1:35,y1:y,x2:805,y2:y,stroke:"var(--line)"});
-        svg(root,"text",{x:38,y:y-4,fill:"var(--muted)","font-size":12},deg+"°");
+        const y=337-deg*3.23;
+        svg(grid,"line",{x1:42,y1:y,x2:798,y2:y,"stroke-dasharray":deg===0?"6 3":"3 6"});
+        svg(root,"text",{x:45,y:y-5,fill:"#e5f4ff","font-size":10,opacity:.85},deg+"°");
     }
+    const headings=svg(root,"g");
+    const traffic=svg(root,"g");
+    svg(root,"text",{x:796,y:416,fill:"#acbfc4","text-anchor":"end","font-size":10,"letter-spacing":1.1},"PANORAMA ILUSTRACYJNA · BESKIDY");
+    return {stops,sun,moon,stars,clouds,mountains,headings,traffic};
+}
+
+export function sky(root,aircraft,site,heading,fov,light="auto"){
+    let backdrop=skyBackdrops.get(root);
+    if(!backdrop){backdrop=mountainSky(root);skyBackdrops.set(root,backdrop);}
+    const hour=new Date().getHours();
+    const night=light==="night"||(light==="auto"&&(hour<6||hour>=20||document.documentElement.dataset.theme==="night"));
+    const {stops,sun,moon,stars,clouds,mountains,headings,traffic}=backdrop;
+    (night?["#0c122a","#162d50","#725268"]:["#1b5283","#49859d","#e3aa78"]).forEach((color,i)=>stops[i].setAttribute("stop-color",color));
+    (night?["#354461","#263953","#1a2c3b","#11222e"]:["#668b92","#467379","#2b5b59","#224844"]).forEach((color,i)=>mountains[i].setAttribute("fill",color));
+    stars.setAttribute("visibility",night?"visible":"hidden");
+    moon.setAttribute("visibility",night?"visible":"hidden");
+    sun.setAttribute("visibility",night?"hidden":"visible");
+    const angle=Math.PI*clampSky((hour+new Date().getMinutes()/60-6)/14,0,1);
+    sun.setAttribute("cx",165+510*angle/Math.PI);
+    sun.setAttribute("cy",245-152*Math.sin(angle));
+    clouds.setAttribute("opacity",night?.22:.78);
+    headings.replaceChildren();
     for(let i=-3;i<=3;i++){
-        const x=420+i*125;
-        svg(root,"line",{x1:x,y1:27,x2:x,y2:388,stroke:"var(--line)","stroke-dasharray":"3 6"});
-        svg(root,"text",{x,y:410,fill:"var(--muted)","text-anchor":"middle","font-size":13},Math.round((heading+i*fov/6+360)%360)+"°");
+        const x=420+i*125,degrees=Math.round((heading+i*fov/6+360)%360);
+        const direction=directions[Math.round(degrees/45)%8];
+        svg(headings,"line",{x1:x,y1:46,x2:x,y2:337,stroke:"#e5f4ff",opacity:.24,"stroke-dasharray":"2 8"});
+        svg(headings,"text",{x,y:31,fill:"#f1fbff","text-anchor":"middle","font-size":12,"font-weight":i===0?750:450},
+            direction+" "+degrees+"°");
     }
-    for(const plane of aircraft){
+    traffic.replaceChildren();
+    const placed=[];
+    for(const plane of aircraft.slice(0,200)){
         const alt=altitude(plane);
         if(alt===null)continue;
         const {bearing,km}=geometry(site,plane), angle=(bearing-heading+540)%360-180;
         const elevation=Math.atan2(alt-site.alt-(km*km*1000)/(2*6371),km*1000)/rad;
         if(elevation<0||Math.abs(angle)>fov/2)continue;
-        const x=420+angle*750/fov,y=380-elevation*3.85, tint=color(plane);
-        svg(root,"path",{d:planePath,fill:tint,transform:"translate("+x+" "+y+")"});
-        svg(root,"text",{x:x+12,y:y-4,fill:tint,"font-size":13},plane.flight||plane.hex.toUpperCase());
+        const x=420+angle*750/fov,y=337-elevation*3.23,tint=color(plane);
+        const mark=svg(traffic,"g");
+        svg(mark,"path",{d:"M-16 0 -7-1 -3-2 -1-8 1-8 3-2 7-1 16 0 16 2 5 1 3 4 -3 4 -5 1 -16 2Z",
+            fill:tint,stroke:"#112136","stroke-width":.8,transform:"translate("+x+" "+y+")"});
+        const title=plane.flight||plane.hex.toUpperCase();
+        const length=title.length*7+18;
+        const lx=clampSky(x+10,47,800-length);
+        const py=[y-11,y+19,y-27,y+34].find(n=>n>48&&n<349&& !placed.some(([a,b,w])=>Math.abs(n-b)<15&&lx<a+w&&lx+length>a));
+        svg(mark,"title",{},title+" · "+Math.round(elevation)+"° nad horyzontem");
+        if(py===undefined)continue;
+        placed.push([lx,py,length]);
+        svg(mark,"text",{x:lx,y:py,fill:"#fff","font-size":12,"font-weight":650,stroke:"#132132","stroke-width":3,"paint-order":"stroke"},title);
     }
 }
+const clampSky=(value,min,max)=>Math.min(max,Math.max(min,value));

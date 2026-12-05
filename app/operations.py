@@ -103,7 +103,7 @@ def upsert_catalog(db, entries):
         type=COALESCE(NULLIF(excluded.type,''),type),
         military=max(military,excluded.military),
         visits=CASE WHEN excluded.visits>=0 THEN max(visits,excluded.visits)
-            WHEN last IS NULL OR excluded.last>last+1800 THEN visits+1 ELSE visits END,
+            WHEN visits=0 OR last IS NULL OR excluded.last>last+1800 THEN visits+1 ELSE visits END,
         first=min(COALESCE(first,excluded.first),excluded.first),
         last=max(COALESCE(last,excluded.last),excluded.last)""", entries)
 

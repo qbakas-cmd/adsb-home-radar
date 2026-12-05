@@ -1,6 +1,7 @@
-const version="adsb-console-0.9-v1";
+const version="adsb-console-0.9.1-v1";
 const shell=["/","/manifest.webmanifest","/static/radar-icon.svg","/static/console.css",
-    "/static/console.js","/static/ui.js","/static/plots.js","/static/screens.js","/static/audio-alerts.js"];
+    "/static/console.js","/static/ui.js","/static/plots.js","/static/screens.js","/static/audio-alerts.js",
+    "/static/visual.css","/static/airframes.js","/static/visual-views.js","/static/history-map.js"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(version).then(cache=>cache.addAll(shell))));
 self.addEventListener("activate",event=>event.waitUntil((async()=>{
     for(const key of await caches.keys()){

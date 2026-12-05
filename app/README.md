@@ -1,4 +1,24 @@
-# ADS-B Home Radar · Beta 0.9
+# ADS-B Home Radar · Beta 0.9.1 Visual Experience
+
+## Zakres i weryfikacja wydania
+
+- **Radar Live** pokazuje zdjęcie wybranego egzemplarza, dane identyfikacyjne i znak przewoźnika. Pływająca karta dobiera położenie względem znacznika, a panel parametrów pozostaje dostępny.
+- **PlaneSpotter** ma galerię i tabelę, filtry oraz strony po 20 egzemplarzy. Wątek serwera uzupełnia lokalne metadane także przy zamkniętej przeglądarce. Ma jedno zadanie na raz i naprzemiennie obsługuje bieżący ruch oraz zaległą kolekcję.
+- **Heatmap** ma okresy 1 h, 6 h, 24 h, 7 i 30 dni, rozróżnia próbki pozycji i unikalne maszyny w komórce oraz pokazuje zarejestrowane odcinki tras. Przesuwaj mapę myszą, dotykiem lub strzałkami. Przybliżaj przyciskami, klawiszami +/− albo kółkiem z Ctrl. Podkład można wyłączyć. Długie, gęste okresy podlegają oznaczonemu próbkowaniu. Widok zawsze informuje, od kiedy baza zawiera pozycje.
+- **SkyView** przedstawia ilustracyjne Beskidy w dzień i w nocy. Sylwetki i etykiety wykorzystują obliczony azymut i kąt wzniesienia samolotu. **Rekordy** pokazują pięć kategorii, zdjęcia, TOP 5, rozwijane rankingi i szczegóły egzemplarza.
+- Migracja dodaje tabelę metadanych i indeksy bez usuwania danych. Pierwszy start większej bazy może potrwać dłużej. Port, wolumen, konfiguracja Compose, format danych wejściowych i ustawienia przeglądarki pozostają kompatybilne.
+
+### Testy 0.9.1
+
+- 8 testów Python przeszło, w tym zgodność z Alpha, kopia SQLite, powtarzalność migracji i importu, filtry, paginacja, klasyfikacja wojskowa przy braku `dbFlags`, liczenie unikalnych samolotów i rozdzielenie tras po przerwach danych.
+- Chrome na symulowanym feedzie sprawdził pięć dopracowanych modułów, kartę na desktopie i telefonie, zmianę okresu i przybliżanie mapy, link atrybucji, przejście dzień/noc, rankingi i wyświetlanie autora zdjęcia. Odtworzył 9 syntetycznych MP3 oraz aktywował nową powłokę PWA.
+- Lokalne testy przeglądarkowe używały podpisanych ilustracji testowych i lokalnej siatki mapy. Produkcyjne usługi zdjęć, logo, kafle OSM i prywatne MP3 wymagają sprawdzenia na docelowej instalacji. Weryfikacja obciążenia na LXC również pozostaje do wykonania.
+
+### Usługi zewnętrzne i wydajność
+
+- Zdjęcia pobierane są po ICAO lub rejestracji z Planespotters.net. Każda miniatura ma autora i odsyła do oryginału. Przy znanej domenie przewoźnika aplikacja wyświetla ikonę z usługi Google Favicons. Brak zdjęcia lub ikony uruchamia czytelny wariant zastępczy. Działają maksymalnie dwa równoczesne pobrania informacji o zdjęciach w przeglądarce.
+- Kafle OpenStreetMap są pobierane wyłącznie dla widocznego obszaru. Podkład przekazuje dostawcy indeksy kafli wyświetlanej okolicy. Podczas pracy offline działa siatka i miejscowości. [Warunki kafli OSM](https://operations.osmfoundation.org/policies/tiles/) · [Zasady miniatur Planespotters.net](https://www.planespotters.net/legal/termsofuse)
+- Zapytania mapy wykorzystują klucz czasu SQLite, limit próbek i pamięć podręczną. Naraz działa jedno przeliczenie. Limity odpowiedzi to 120 tys. próbek dla gęstości, 14 tys. dla trajektorii i do 350 odcinków. Widok rekordów pobiera do 20 unikalnych egzemplarzy na kategorię.
 
 ## Koncepcja stanowiska operatorskiego
 
@@ -77,9 +97,9 @@ Zatrzymaj usługę, wróć do poprzedniego commita Compose i wskaż zachowany ob
 
 ## Ograniczenia
 
-- Replay i Heatmap obejmują ostatnie 24 godziny. Podkład to lokalna siatka geograficzna z miejscowościami. Warstwy terenu, dróg i granic pozostają do dodania.
+- Replay obejmuje ostatnie 24 godziny. Heatmap przeszukuje do 30 dni zapisanej historii. Podkład OSM i miniatury są dostępne zależnie od łączności z dostawcami.
 - SkyView przedstawia model geometryczny. Klasyfikacja specjalna zależy od danych źródłowych i rozpoznawania znaków lub typów. Historia alertów jest sesyjna.
-- Katalog pokazuje do 1000 ostatnich lub ulubionych egzemplarzy. Zdjęcia i dane tras zależą od usług zewnętrznych. Nowa aplikacja pobiera je na żądanie. Historyczne zestawienia operatorów mogą pokazywać kody ICAO. Dane tras w archiwum pochodzą z importu.
+- Zdjęcia, ikony przewoźników i dane tras zależą od usług zewnętrznych. Opisy modelu i oznaczenia wojskowe zależą od lokalnej bazy i feedu. Historyczne zestawienia operatorów mogą pokazywać kody ICAO. Dane tras w archiwum pochodzą z importu.
 - PWA przechowuje powłokę interfejsu. Bieżące i historyczne dane, MP3 oraz zdjęcia wymagają połączenia z odpowiednim źródłem.
 - Lokalna weryfikacja nie obejmuje docelowego Proxmox LXC, budowania obrazu, rzeczywistego odbiornika, brokera MQTT, prywatnych MP3 ani instalacji PWA przez docelowy HTTPS.
 

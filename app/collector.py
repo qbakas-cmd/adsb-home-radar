@@ -10,6 +10,8 @@ from zoneinfo import ZoneInfo
 from urllib.request import urlopen
 from contextlib import closing
 import operations
+import visual_data
+import metadata
 DB=os.environ.get("RADAR_DB","/data/history.sqlite")
 FEED=os.environ.get("RADAR_FEED","http://tar1090/data/aircraft.json")
 TZ_NAME = os.environ.get("TZ", "Europe/Warsaw")
@@ -33,6 +35,7 @@ def init():
         db.execute("""CREATE TABLE IF NOT EXISTS positions (bucket INTEGER, hex TEXT, lat REAL, lon REAL, alt_ft REAL, speed_kt REAL, PRIMARY KEY(bucket,hex)) WITHOUT ROWID""")
         db.execute("CREATE INDEX IF NOT EXISTS positions_hex ON positions(hex,bucket)")
         operations.init(db)
+        visual_data.init(db)
 def number(v):
     return v if type(v) in (int,float) and math.isfinite(v) else None
 def current_feed():
@@ -90,13 +93,37 @@ def ingest(data, now, trim=False):
         paused = (allocated - reusable) * page_size >= MAX_DB_BYTES
         if not paused:
             db.executemany("INSERT OR IGNORE INTO positions VALUES(?,?,?,?,?,?)", positions)
+        visual_data.annotate(db, snapshot)
         operations.observe(db, snapshot, now, day, observed.hour)
+        visual_data.queue(db, rows)
         if trim and RETENTION_DAYS:
             db.execute("DELETE FROM positions WHERE bucket IN (SELECT DISTINCT bucket FROM positions WHERE bucket < ? ORDER BY bucket LIMIT 120)", (int(now)-RETENTION_DAYS*86400,))
     live = snapshot
     feed = {"aircraft": snapshot, "messages": number(data.get("messages")), "now": now}
     status.update(last_success=now, error=None, aircraft=len(rows), positioned=len(snapshot),
                   messages=feed["messages"], positions_paused=paused)
+
+
+def enrich_catalog():
+    if not metadata.BASE:
+        return
+    turn = 0
+    while True:
+        try:
+            now = int(time.time())
+            current = [p["hex"] for p in (current_feed() or {}).get("aircraft", [])] if turn % 2 == 0 else []
+            with closing(connect()) as db:
+                code = visual_data.next_identity(db, current, now)
+            if code:
+                result = metadata.lookup(code)
+                with closing(connect()) as db, db:
+                    visual_data.write_identity(db, code, result, now)
+                turn += 1
+                time.sleep(.65)
+            else:
+                time.sleep(20)
+        except (sqlite3.Error, OSError):
+            time.sleep(10)
 
 
 def collect():
