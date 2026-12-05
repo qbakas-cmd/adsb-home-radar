@@ -113,9 +113,18 @@ function showAircraft(row){
 function grouped(root,title,rows,labels){
     const panel=section(root,title);
     if(!rows.length){el(panel,"p","Brak zapisanych danych.","muted");return;}
-    table(panel,[labels,"Maszyny","Samoloto-dni","Sesje"],rows.map(r=>[
-        labels==="Przewoźnik"?name(r.label):r.label,number(r.airframes),number(r.days),number(r.sessions)
-    ]));
+    const list=el(panel,"ol",undefined,"cc-rank-list");
+    const max=Math.max(1,...rows.map(row=>row.sessions));
+    rows.forEach((row,index)=>{
+        const item=el(list,"li",undefined,"cc-rank-row");
+        item.style.setProperty("--share",Math.round(row.sessions*86/max)+"%");
+        el(item,"small",String(index+1).padStart(2,"0"));
+        el(item,"span",labels==="Przewoźnik"?name(row.label):row.label,"cc-rank-label");
+        const values=el(item,"div",undefined,"cc-rank-values");
+        el(values,"span",number(row.airframes)+" masz.", "").title="Unikalne maszyny";
+        el(values,"span",number(row.days)+" dni").title="Samoloto-dni";
+        el(values,"strong",number(row.sessions)+" sesji");
+    });
 }
 function list(root,title,rows,dated=false){
     const panel=section(root,title);

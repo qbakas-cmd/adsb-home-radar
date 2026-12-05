@@ -1,3 +1,5 @@
+import {settings} from "./ui.js";
+import {radarGeography} from "./command-map.js";
 const NS = "http://www.w3.org/2000/svg";
 export const rad = Math.PI / 180;
 export const directions = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
@@ -60,73 +62,98 @@ function polar(bearing,r) {return [r*Math.sin(bearing*rad),-r*Math.cos(bearing*r
 export function scope(root, site, range, rotate, labels) {
     root.replaceChildren();
     const defs=svg(root,"defs"), gradient=svg(defs,"radialGradient",{id:"scope-fill"});
-    svg(gradient,"stop",{offset:"0%","stop-color":"var(--surface2)"});
-    svg(gradient,"stop",{offset:"100%","stop-color":"var(--radar)"});
+    svg(gradient,"stop",{offset:"0%","stop-color":"#103942"});
+    svg(gradient,"stop",{offset:"65%","stop-color":"#052631"});
+    svg(gradient,"stop",{offset:"100%","stop-color":"#02131e"});
     const beam=svg(defs,"linearGradient",{id:"beam",x1:"0",y1:"1",x2:"1",y2:"0"});
-    svg(beam,"stop",{offset:"0%","stop-color":"var(--accent)","stop-opacity":.18});
-    svg(beam,"stop",{offset:"100%","stop-color":"var(--accent)","stop-opacity":.015});
-    svg(root,"circle",{r:243,fill:"url(#scope-fill)",stroke:"var(--line)","stroke-width":1.4});
-    for(let i=0;i<72;i++){
-        const [x,y]=polar(i*5,243),[u,v]=polar(i*5,i%6===0?250:246);
-        svg(root,"line",{x1:x,y1:y,x2:u,y2:v,stroke:"var(--muted)",opacity:i%6===0?.85:.35});
-    }
-    for(let i=0;i<12;i++){
-        const [x,y]=polar(i*30,243);
-        svg(root,"line",{x1:0,y1:0,x2:x,y2:y,stroke:"var(--line)","stroke-dasharray":"3 6"});
-    }
-    for(let i=1;i<=4;i++){
-        svg(root,"circle",{r:i*60,fill:"none",stroke:"var(--line)"});
-        svg(root,"text",{x:5,y:-i*60+13,fill:"var(--muted)","font-size":10},Math.round(i*range/4)+" km");
-    }
-    directions.forEach((name,i)=>{
-        const [x,y]=polar(i*45-rotate,262);
-        svg(root,"text",{x,y:y+4,"text-anchor":"middle",fill:i===0?"var(--accent)":"var(--muted)","font-size":12,"font-weight":700},name);
-    });
-    const sweep=svg(root,"g",{class:"sweep"});
-    svg(sweep,"path",{d:"M0 0 L0 -241 A241 241 0 0 1 124 -206 Z",fill:"url(#beam)"});
-    svg(sweep,"line",{x1:0,y1:0,x2:0,y2:-241,stroke:"var(--accent)",opacity:.4});
-    const used=[];
-    const position=(p)=>{
-        const {km,bearing}=geometry(site,p);
+    svg(beam,"stop",{offset:"0%","stop-color":"#06dfd0","stop-opacity":.08});
+    svg(beam,"stop",{offset:"100%","stop-color":"#17fff1","stop-opacity":.46});
+    const glow=svg(defs,"filter",{id:"beam-halo",x:"-200%",y:"-200%",width:"500%",height:"500%"});
+    svg(glow,"feGaussianBlur",{stdDeviation:3.3});
+    const position=point=>{
+        const {km,bearing}=geometry(site,point);
         return [...polar(bearing-rotate,km*240/range),km];
     };
+    svg(root,"circle",{r:249,fill:"#031721",stroke:"#075467",class:"scope-outer"});
+    svg(root,"circle",{r:240,fill:"url(#scope-fill)",stroke:"#1ad9df","stroke-width":1.05,class:"scope-ring"});
+    radarGeography(root,defs,site,range,position,settings.radarTiles);
+    const mesh=svg(defs,"pattern",{id:"command-grid",width:19,height:19,patternUnits:"userSpaceOnUse"});
+    svg(mesh,"path",{d:"M0 19V0H19",fill:"none",stroke:"#33c2c9","stroke-width":.28,opacity:.22});
+    svg(root,"circle",{r:240,fill:"url(#command-grid)",opacity:.43});
+    for(let i=0;i<120;i++){
+        const [x,y]=polar(i*3-rotate,241),[u,v]=polar(i*3-rotate,i%10===0?250:i%5===0?247:245);
+        svg(root,"line",{x1:x,y1:y,x2:u,y2:v,stroke:i%10===0?"#49f5f2":"#1c9da9","stroke-width":i%10===0?.85:.45,opacity:i%10===0?1:.72});
+        if(i%5===0&&i%10!==0){const [a,b]=polar(i*3-rotate,232);svg(root,"text",{x:a,y:b+1.5,fill:"#60b6ca","text-anchor":"middle","font-size":4.3,opacity:.75},i*3); }
+    }
+    for(let i=0;i<12;i++){
+        const degree=i*30, [x,y]=polar(degree-rotate,240);
+        svg(root,"line",{x1:0,y1:0,x2:x,y2:y,stroke:"#26bcce","stroke-dasharray":i%3===0?"4 3":"2 5",opacity:i%3===0?.54:.38,"stroke-width":.6});
+        const [tx,ty]=polar(degree-rotate,263),cardinal=i%3===0;
+        svg(root,"text",{x:tx,y:ty+5,"text-anchor":"middle",fill:cardinal?"#ffd079":"#c3dce7",
+            "font-size":cardinal?19:12,"font-weight":cardinal?750:500},cardinal?["N","E","S","W"][i/3]:degree);
+    }
+    for(let i=1;i<=3;i++)
+        svg(root,"circle",{r:i*60,fill:"none",stroke:"#269aa8","stroke-width":.72,opacity:.8});
+    const sweep=svg(root,"g",{class:"sweep command-sweep"});
+    svg(sweep,"path",{d:"M0 0 L-105 -216 A240 240 0 0 1 0 -240 Z",fill:"url(#beam)"});
+    svg(sweep,"line",{x1:0,y1:0,x2:0,y2:-240,stroke:"#06ffeb",filter:"url(#beam-halo)","stroke-width":7,opacity:.8});
+    svg(sweep,"line",{x1:0,y1:0,x2:0,y2:-240,stroke:"#38fff1","stroke-width":2.5});
+    for(let i=1;i<=4;i++){
+        const y=-i*60+17;
+        svg(root,"rect",{x:4,y:y-10,width:54,height:18,rx:9,fill:"#031b28",stroke:"#17a9b5","stroke-width":.6,opacity:.94});
+        svg(root,"text",{x:31,y:y+2,fill:"#e4faff","font-size":11,"text-anchor":"middle"},Math.round(i*range/4)+" km");
+    }
+    const used=[];
     if(labels)for(const [name,lat,lon] of cities){
         const [x,y,km]=position({lat,lon});
-        if(km>range*.91 || used.some(([u,v])=>Math.abs(u-x)<34&&Math.abs(v-y)<12))continue;
+        if(km>range*.9 || km<range*.03 || used.some(([u,v])=>Math.abs(u-x)<54&&Math.abs(v-y)<14))continue;
         used.push([x,y]);
-        svg(root,"circle",{cx:x,cy:y,r:1.9,fill:"var(--muted)",opacity:.65});
-        svg(root,"text",{x:x+4,y:y-3,fill:"var(--muted)","font-size":10},name);
+        svg(root,"circle",{cx:x,cy:y,r:2.1,fill:"#b8e4f4",opacity:.78});
+        svg(root,"text",{x:x+6,y:y-2,fill:"#cfedf6","font-size":11,stroke:"#052631","stroke-width":1.5,"paint-order":"stroke"},name);
     }
-    svg(root,"circle",{r:8,fill:"none",stroke:"var(--accent)",opacity:.5});
-    svg(root,"circle",{r:3,fill:"var(--accent)"});
+    svg(root,"circle",{r:15,fill:"none",stroke:"#27ffed","stroke-width":.6,opacity:.24});
+    svg(root,"circle",{r:8,fill:"#063b44",stroke:"#1bffea","stroke-width":1.15});
+    svg(root,"circle",{r:3.6,fill:"#4dfff0"});
     return {position, layer:svg(root,"g")};
+}
+
+function traceD(points){
+    if(points.length<2)return "";
+    let path="M"+points[0][0].toFixed(1)+" "+points[0][1].toFixed(1);
+    for(let i=1;i<points.length-1;i++){
+        const [x,y]=points[i], [a,b]=points[i+1];
+        path+="Q"+x.toFixed(1)+" "+y.toFixed(1)+" "+((x+a)/2).toFixed(1)+" "+((y+b)/2).toFixed(1);
+    }
+    const [x,y]=points.at(-1);return path+"L"+x.toFixed(1)+" "+y.toFixed(1);
 }
 
 export function targets(scope, aircraft, trails, active, rotation, range, select) {
     const {layer,position}=scope;
     layer.replaceChildren();
-    const lockedLabels=[];
+    const occupied=[];
     for(const plane of aircraft){
         const [x,y,km]=position(plane);
         if(km>range)continue;
-        const tint=color(plane);
+        const tint=color(plane), selected=active===plane.hex;
         const track=(trails.get(plane.hex)||[]).map(position).filter(p=>p[2]<=range);
         if(track.length>1){
-            const trace=points=>points.map(([a,b])=>a.toFixed(1)+","+b.toFixed(1)).join(" ");
-            const selected=active===plane.hex;
-            svg(layer,"polyline",{points:trace(track),fill:"none",stroke:tint,opacity:selected?.48:.23,
-                "stroke-width":selected?1.5:1,"stroke-dasharray":"2 3","stroke-linecap":"round"});
-            svg(layer,"polyline",{points:trace(track.slice(-5)),fill:"none",stroke:tint,opacity:selected?.92:.65,
-                "stroke-width":selected?2:1.2,"stroke-linecap":"round","stroke-linejoin":"round"});
+            svg(layer,"path",{d:traceD(track),fill:"none",stroke:tint,opacity:selected?.9:.56,
+                "stroke-width":selected?1.55:1.04,"stroke-dasharray":"3 3","stroke-linecap":"round"});
+            svg(layer,"path",{d:traceD(track.slice(-4)),fill:"none",stroke:tint,opacity:selected?.95:.64,
+                "stroke-width":selected?1.58:1.12,"stroke-linecap":"round"});
         }
-        const marker=svg(layer,"g",{transform:"translate("+x+" "+y+")",role:"button",tabindex:0,"data-aircraft":plane.hex,"aria-label":plane.flight||plane.hex,style:"cursor:pointer"});
-        svg(marker,"circle",{r:active===plane.hex?15:11,fill:"var(--radar)",stroke:active===plane.hex?tint:"transparent"});
-        svg(marker,"path",{d:planePath,transform:"rotate("+((Number(plane.track)||0)-rotation)+") scale(.68)",fill:tint});
-        let ty=y-9;
-        if(lockedLabels.some(([u,v])=>Math.abs(u-x)<72&&Math.abs(v-ty)<13))ty+=18;
-        if(!lockedLabels.some(([u,v])=>Math.abs(u-x)<72&&Math.abs(v-ty)<13)){
-            lockedLabels.push([x,ty]);
-            svg(layer,"text",{x:x+14,y:ty,fill:tint,"font-size":11,"font-weight":650,stroke:"var(--radar)","stroke-width":3,"paint-order":"stroke","pointer-events":"none"},plane.flight||plane.hex.toUpperCase());
+        const marker=svg(layer,"g",{transform:"translate("+x+" "+y+")",role:"button",tabindex:0,"data-aircraft":plane.hex,
+            "aria-label":plane.flight||plane.hex,style:"cursor:pointer"});
+        svg(marker,"circle",{r:selected?15:10.5,fill:selected?"#04222d":"transparent",stroke:selected?"#ffcd68":"transparent","stroke-width":selected?1.35:0});
+        svg(marker,"path",{d:planePath,transform:"rotate("+((Number(plane.track)||0)-rotation)+") scale(.88)",fill:tint,class:"command-plane"});
+        const label=plane.flight||plane.hex.toUpperCase();
+        const align=x>174?"end":"start",lx=x+(align==="end"?-15:15), width=Math.max(47,label.length*7+6);
+        const ly=[y-7,y+16,y-27].find(q=>selected||!occupied.some(([a,b])=>Math.abs(a-lx)<width&&Math.abs(b-q)<22));
+        if(ly!==undefined){
+            occupied.push([lx,ly]);
+            const attrs={x:lx,"text-anchor":align,stroke:"#021219","stroke-width":2.7,"paint-order":"stroke","pointer-events":"none"};
+            svg(layer,"text",{...attrs,y:ly,fill:selected?"#ffd171":tint,"font-size":12,"font-weight":750},label);
+            svg(layer,"text",{...attrs,y:ly+12,fill:"#edfaff","font-size":10},km.toFixed(1)+" km");
         }
         marker.onclick=()=>select(plane.hex);
         marker.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();select(plane.hex);}};
@@ -203,6 +230,14 @@ function mountainSky(root){
         "M0 367 Q48 342 91 345 L119 354 Q155 369 192 363 L227 350 Q257 339 282 346 L314 357 Q356 368 386 366 L418 350 Q449 341 468 346 L497 356 Q536 371 570 367 L609 351 Q645 334 674 345 L712 360 Q760 370 786 359 Q810 345 840 346 V440 H0Z",
         "M0 400 Q78 375 129 385 Q164 395 195 392 Q242 379 280 389 L319 400 Q359 409 398 393 Q437 371 461 378 L509 398 Q537 406 574 395 Q622 373 650 380 L704 398 Q737 404 776 391 Q809 378 840 387 V440 H0Z"
     ].map(d=>svg(root,"path",{d}));
+    const panoramaMask=svg(defs,"mask",{id:"sky-texture-mask"});
+    const panoramaFade=svg(defs,"linearGradient",{id:"sky-texture-fade",x1:"0",y1:"0",x2:"0",y2:"1"});
+    [[0,0],[.30,0],[.52,.62],[.68,.78],[1,.22]].forEach(([offset,opacity])=>svg(panoramaFade,"stop",{
+        offset,"stop-color":"white","stop-opacity":opacity
+    }));
+    svg(panoramaMask,"rect",{width:840,height:440,fill:"url(#sky-texture-fade)"});
+    const terrain=svg(root,"image",{x:0,y:157,width:840,height:283,href:"/static/beskidy-masthead.jpg",
+        "preserveAspectRatio":"xMidYMid slice",mask:"url(#sky-texture-mask)","pointer-events":"none"});
     const grid=svg(root,"g",{stroke:"#c8edf6","stroke-opacity":.28,"stroke-width":.7});
     for(let deg=0;deg<=90;deg+=15){
         const y=337-deg*3.23;
@@ -212,7 +247,7 @@ function mountainSky(root){
     const headings=svg(root,"g");
     const traffic=svg(root,"g");
     svg(root,"text",{x:796,y:416,fill:"#acbfc4","text-anchor":"end","font-size":10,"letter-spacing":1.1},"PANORAMA ILUSTRACYJNA · BESKIDY");
-    return {stops,sun,moon,stars,clouds,mountains,headings,traffic};
+    return {stops,sun,moon,stars,clouds,mountains,headings,traffic,terrain};
 }
 
 export function sky(root,aircraft,site,heading,fov,light="auto"){
@@ -220,7 +255,8 @@ export function sky(root,aircraft,site,heading,fov,light="auto"){
     if(!backdrop){backdrop=mountainSky(root);skyBackdrops.set(root,backdrop);}
     const hour=new Date().getHours();
     const night=light==="night"||(light==="auto"&&(hour<6||hour>=20||document.documentElement.dataset.theme==="night"));
-    const {stops,sun,moon,stars,clouds,mountains,headings,traffic}=backdrop;
+    const {stops,sun,moon,stars,clouds,mountains,headings,traffic,terrain}=backdrop;
+    terrain.setAttribute("opacity",night?.62:.35);
     (night?["#0c122a","#162d50","#725268"]:["#1b5283","#49859d","#e3aa78"]).forEach((color,i)=>stops[i].setAttribute("stop-color",color));
     (night?["#354461","#263953","#1a2c3b","#11222e"]:["#668b92","#467379","#2b5b59","#224844"]).forEach((color,i)=>mountains[i].setAttribute("fill",color));
     stars.setAttribute("visibility",night?"visible":"hidden");
@@ -240,12 +276,14 @@ export function sky(root,aircraft,site,heading,fov,light="auto"){
     }
     traffic.replaceChildren();
     const placed=[];
+    let visible=0,maximum=null;
     for(const plane of aircraft.slice(0,200)){
         const alt=altitude(plane);
         if(alt===null)continue;
         const {bearing,km}=geometry(site,plane), angle=(bearing-heading+540)%360-180;
         const elevation=Math.atan2(alt-site.alt-(km*km*1000)/(2*6371),km*1000)/rad;
         if(elevation<0||Math.abs(angle)>fov/2)continue;
+        visible++;maximum=Math.max(maximum??0,elevation);
         const x=420+angle*750/fov,y=337-elevation*3.23,tint=color(plane);
         const mark=svg(traffic,"g");
         svg(mark,"path",{d:"M-16 0 -7-1 -3-2 -1-8 1-8 3-2 7-1 16 0 16 2 5 1 3 4 -3 4 -5 1 -16 2Z",
@@ -259,5 +297,6 @@ export function sky(root,aircraft,site,heading,fov,light="auto"){
         placed.push([lx,py,length]);
         svg(mark,"text",{x:lx,y:py,fill:"#fff","font-size":12,"font-weight":650,stroke:"#132132","stroke-width":3,"paint-order":"stroke"},title);
     }
+    return {visible,maximum};
 }
 const clampSky=(value,min,max)=>Math.min(max,Math.max(min,value));

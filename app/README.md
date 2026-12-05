@@ -1,5 +1,28 @@
-# ADS-B Home Radar · Beta 0.9.2 Radar & Spotter Experience
+# ADS-B Home Radar · Beta 0.9.3 Command Center
 
+## Porównanie projektu i aplikacji
+
+Punktem odniesienia był załączony projekt „Centrum Dowodzenia ADS-B nad Beskidami”. Wersja działająca odtwarza panoramiczny masthead, lewą szynę nawigacji, pięć wskaźników po lewej, centralny radar ze skalą i wiązką, prawą kartę egzemplarza oraz wspólną dolną belkę. Układ jest zbudowany z HTML, CSS i SVG. Na ekranie radaru zmieniła się m.in. skala typografii, sposób rysowania śladu i hierarchia parametrów lotu.
+
+Po porównaniu pierwszych zrzutów z projektem zmniejszono przerwy między wskaźnikami, wyrównano dolną belkę, dodano odtwarzanie świeżych śladów SQLite od otwarcia ekranu i ukryto niedostępne kafle. Karta i dolny pas są w całości widoczne na zweryfikowanych ekranach 1920 × 1080 i 1366 × 768. Dodatkowe funkcje znajdują się w menu stacji i pod kartą ruchu. Alternatywną pływającą kartę przełącza przycisk obok skali.
+
+Wartości w pulpicie wynikają z feedu lub SQLite. Model odbiornika i nazwa stacji to jawnie edytowalne etykiety, ponieważ feed nie przekazuje niezawodnie tych informacji. Dolny wykres zlicza osobne samoloty w 48 przedziałach półgodzinnych. Początkowe ślady radaru pochodzą z maksymalnie dziewięciu minut zapisanych pozycji i są kontynuowane danymi z feedu.
+
+Podkład pokazuje granice, rzeki i jeziora Natural Earth dla Europy Środkowej oraz opcjonalne kafle OpenStreetMap. Kafle ładują się w przeglądarce tylko dla potrzebnego wycinka i mają widoczną atrybucję. Jasność i szczegółowość mapy mogą się różnić od projektu zależnie od dostawcy i skali. [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) · [OpenStreetMap](https://www.openstreetmap.org/copyright)
+
+PlaneSpotter zachowuje galerię i tabelę. Profil ma akcenty poziomu XP i podświetlane odznaki. Rankingi przewoźników, modeli i krajów pokazują proporcje wierszy oraz trzy osobne miary. W SkyView panorama jest ilustracją, a wskazania azymutu, elewacji i liczby samolotów pochodzą z geometrii pozycji z feedu.
+
+### Zrzuty i weryfikacja
+
+- Chrome na symulowanej stacji: Radar Live w obydwu wymaganych rozdzielczościach z widoczną kartą, dolnym pasem i bez przewijania. Sprawdzono nawigację pełnoekranową, pływającą kartę, wszystkie moduły i szerokość 390 px.
+- 13 testów Pythona, w tym odczyt podsumowania i ostatnich śladów z bazy. Przeglądarka odtworzyła 9 syntetycznych MP3 i aktywowała powłokę PWA 0.9.3.
+- Ruch, punkty i rekordy na zrzutach pochodzą z lokalnego symulowanego feedu i SQLite. Zewnętrzny odczyt kafli i zdjęć był odcięty podczas testu. Radar pokazał rzeczywisty podkład wektorowy Natural Earth. Zdjęcie w scenariuszu jest oznaczoną ilustracją testową. Produkcyjne zdjęcia są pobierane przez istniejącą integrację z Planespotters.net. Do sprawdzenia na instalacji pozostaje wydajność na LXC i dostęp do zewnętrznych usług.
+
+### Grafiki
+
+Produkcyjny baner jest w `app/static/beskidy-masthead.jpg` i został przygotowany w ImageGen w trybie wbudowanym. Prompt: „Panoramiczny fotograficzny baner Beskidów z ciemnogranatowymi warstwami lasów i wąskim pomarańczowym pasem zachodu. Kluczowy krajobraz skupiony w środkowej poziomej części kadru, bez interfejsu, napisów, znaków ani samolotu”. Druga grafika, boczny widok magentowo-fioletowego A321 na lotnisku, powstała w tym samym trybie jako oznaczona ilustracja do lokalnych zrzutów.
+
+## Zmiany z 0.9.2
 ## Wydanie 0.9.2
 
 - Pełny ekran zachowuje dostęp do modułów. Przycisk **Menu** rozwija szynę skrótów z pełnymi nazwami. Tryb **Kiosk** uruchamia uproszczony radar i ma osobne wyjście przyciskiem lub klawiszem Esc. Ustawienia wyglądu pozwalają wyłączyć automatyczny wybór ciekawych maszyn w kiosku.

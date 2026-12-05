@@ -1,5 +1,5 @@
 {
-  "name": "ADS-B Home Radar",
+  "name": "ADS-B Command Center",
   "short_name": "ADS-B Radar",
   "start_url": "/",
   "scope": "/",
@@ -16,3 +16,4 @@
     }
   ]
 }
+

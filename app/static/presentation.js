@@ -1,5 +1,5 @@
-import {$,el,get,state,settings,value,date} from "./ui.js";
-import {geometry,altitude,svg} from "./plots.js";
+import {$,state,settings} from "./ui.js";
+import {geometry} from "./plots.js";
 
 export function presentation(){
     const body=document.body, menu=$("nav-toggle"), rail=$("main-rail"), full=$("fullscreen"), kiosk=$("kiosk");
@@ -7,12 +7,17 @@ export function presentation(){
         body.classList.remove("rail-expanded");
         menu.setAttribute("aria-expanded","false");
     }
+    let wasFullscreen=false;
     function sync(){
         const active=Boolean(document.fullscreenElement)||body.classList.contains("viewport-mode");
         body.classList.toggle("app-fullscreen",active);
         full.textContent=active?"Wyjdź z pełnego ekranu":"Pełny ekran";
         full.setAttribute("aria-pressed",active);
+        if(active&&!wasFullscreen&&innerWidth>760){
+            body.classList.add("rail-expanded");menu.setAttribute("aria-expanded","true");
+        }
         if(!active)close();
+        wasFullscreen=active;
     }
     $("nav-close").onclick=()=>{close();menu.focus({preventScroll:true});};
     menu.onclick=()=>{
@@ -49,7 +54,7 @@ export function presentation(){
         kioskSelection();
         state.refresh?.();
     };
-    $("exit-kiosk").onclick=()=>{stopKiosk();kiosk.focus({preventScroll:true});};
+    $("exit-kiosk").onclick=()=>{stopKiosk();document.querySelector(".command-preferences summary").focus({preventScroll:true});};
     document.addEventListener("fullscreenchange",sync);
     document.addEventListener("keydown",event=>{
         if(event.key!=="Escape")return;
@@ -84,65 +89,5 @@ export function kioskSelection(now=Date.now()){
         state.autoSelected="";
         state.autoNext=now+10000;
     }
-}
-
-const telemetryIcons={
-    receiver:"M12 12v8m-4 0h8M8 16a6 6 0 1 1 8 0M5 19a10 10 0 1 1 14 0",
-    radar:"M12 12l8-8M3 12a9 9 0 1 0 9-9M7 12a5 5 0 1 0 5-5",
-    today:"M7 3h10v5a5 5 0 0 1-10 0zM7 6H3v2a4 4 0 0 0 4 4M17 6h4v2a4 4 0 0 1-4 4M12 13v7m-5 1h10"
-};
-export function radarTelemetry(root,signal){
-    const stack=el(root,"aside",undefined,"radar-telemetry");
-    stack.setAttribute("aria-label","Parametry stacji i rekordy dzienne");
-    function panel(title,icon){
-        const p=el(stack,"section",undefined,"panel telemetry-tile");
-        const top=el(p,"div",undefined,"telemetry-head");
-        const flag=svg(top,"svg",{class:"icon",viewBox:"0 0 24 24","aria-hidden":true});
-        svg(flag,"path",{d:telemetryIcons[icon],stroke:"currentColor",fill:"none","stroke-width":1.5,"stroke-linecap":"round","stroke-linejoin":"round"});
-        el(top,"h2",title);
-        return p;
-    }
-    function field(parent,label){
-        const line=el(parent,"div",undefined,"telemetry-field");
-        el(line,"span",label);
-        return el(line,"b","—");
-    }
-    const traffic=panel("Ruch w skali","radar");
-    const count=el(traffic,"strong","0","telemetry-count");
-    const density=el(traffic,"small","Z aktualną pozycją");
-    const nearest=field(traffic,"Najbliżej");
-    const day=panel("Rekordy dnia","today");
-    const detected=el(day,"strong","—","telemetry-count");
-    el(day,"small","Wykryte egzemplarze");
-    const high=field(day,"Najwyżej"),fast=field(day,"Najszybciej"),closest=field(day,"Najbliżej");
-    const receiver=panel("Odbiornik","receiver");
-    const live=el(receiver,"strong","Oczekiwanie","telemetry-status");
-    const range=field(receiver,"Zasięg stacji"), messages=field(receiver,"Wiadomości");
-    const last=el(receiver,"small","");
-    let report;
-    async function read(){
-        try{
-            report=await get("/api/radar-summary",AbortSignal.any([signal,AbortSignal.timeout(6000)]));
-            if(signal.aborted)return;
-            detected.textContent=(report.detected??0).toLocaleString("pl-PL");
-            high.textContent=value(report.highest,.3048,"m");
-            fast.textContent=value(report.fastest,1.852,"km/h");
-            closest.textContent=Number.isFinite(report.closest)?report.closest.toFixed(1)+" km":"—";
-            range.textContent=report.range?report.range.toFixed(1)+" km":"—";
-            const feed=report.receiver;
-            messages.textContent=Number.isFinite(feed.messages)?feed.messages.toLocaleString("pl-PL"):"—";
-            last.textContent=feed.last_success?"Zapis · "+date(feed.last_success):"Brak zapisu";
-        }catch{}
-    }
-    const interval=setInterval(read,30000);
-    signal.addEventListener("abort",()=>clearInterval(interval),{once:true});
-    void read();
-    return list=>{
-        count.textContent=list.length.toLocaleString("pl-PL");
-        density.textContent=settings.range+" km · pozycje ADS-B";
-        nearest.textContent=list.length?list[0].km.toFixed(1)+" km":"—";
-        live.textContent=state.connected?"Online":state.connected===false?"Brak sygnału":"Oczekiwanie";
-        live.classList.toggle("online",Boolean(state.connected));
-    };
 }
 

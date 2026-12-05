@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import collector
+import command_summary
 import collection
 import mqtt
 import operations
@@ -22,6 +23,8 @@ from metadata import lookup, military_flag
 STATIC = Path(__file__).with_name("static")
 AUDIO = Path(os.environ.get("RADAR_AUDIO_DIR", "/audio"))
 MAP_QUERY = threading.BoundedSemaphore(1)
+COMMAND_QUERY = threading.Lock()
+COMMAND_CACHE = (0, None)
 RANKING_QUERY = threading.BoundedSemaphore(1)
 MAP_CACHE = OrderedDict()
 
@@ -44,7 +47,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin" if content_type.startswith("text/html") else "no-referrer")
         if download:
             self.send_header("Content-Disposition", f'attachment; filename="{download}"')
         self.end_headers()
@@ -96,6 +99,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
     def route(self):
+        global COMMAND_CACHE
         url = urlsplit(self.path)
         path = url.path
         filename = None
@@ -103,7 +107,7 @@ class Handler(BaseHTTPRequestHandler):
             filename = STATIC / "index.html"
         elif path in ("/sw.js", "/manifest.webmanifest"):
             filename = STATIC / path[1:]
-        elif re.fullmatch(r"/static/[a-z0-9-]+\.(js|css|svg)", path):
+        elif re.fullmatch(r"/static/[a-z0-9-]+\.(js|css|svg|jpg)", path):
             filename = STATIC / path.rsplit("/", 1)[1]
         elif re.fullmatch(r"/audio/(military|rare|rescue|emergency|favorite|startup|offline|online|test)\.mp3", path):
             filename = AUDIO / path.rsplit("/", 1)[1]
@@ -124,7 +128,7 @@ class Handler(BaseHTTPRequestHandler):
                             "application/json", download="adsb-history.json")
             return
         if path=="/health":
-            result={**status, "mqtt": mqtt.state, "version":"0.9.2-beta"}
+            result={**status, "mqtt": mqtt.state, "version":"0.9.3-beta"}
         elif path=="/api/feed":
             result=collector.current_feed()
             if result is None:
@@ -152,14 +156,16 @@ class Handler(BaseHTTPRequestHandler):
                     result = collection.ranking(db,time.time(),collector.TZ)
             finally:
                 RANKING_QUERY.release()
-        elif path == "/api/radar-summary":
+        elif path == "/api/radar-trails":
             with closing(connect()) as db:
-                day = collector.datetime.now(collector.TZ).date().isoformat()
-                result = dict(db.execute("""SELECT count(*) detected, max(max_alt_ft) highest,
-                   max(max_speed_kt) fastest FROM daily WHERE day=?""", (day,)).fetchone())
-                result["closest"] = db.execute("SELECT min(distance_km) FROM observation_summary WHERE day=?",(day,)).fetchone()[0]
-                result["range"] = collection.receiver_peak(db, operations.site(db))
-                result["receiver"] = {**status, "mqtt":mqtt.state}
+                result = command_summary.trails(db,(collector.current_feed() or {}).get("aircraft",[]))
+        elif path == "/api/radar-summary":
+            with COMMAND_QUERY:
+                now = time.time()
+                if COMMAND_CACHE[1] is None or now-COMMAND_CACHE[0]>=25:
+                    with closing(connect()) as db:
+                        COMMAND_CACHE = (now,command_summary.summary(db,collector.TZ,{**status,"mqtt":mqtt.state},now))
+                result = {**COMMAND_CACHE[1],"receiver":{**status,"mqtt":mqtt.state}}
         elif path == "/api/site":
             with closing(connect()) as db:
                 result = operations.site(db)

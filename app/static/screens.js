@@ -1,8 +1,7 @@
-import {el,button,section,link,table,control,select,value,date,get,post,chart,state,settings,set,applyTheme,metadata,favorite} from "./ui.js";
-import {scope,targets,geometry,altitude,color,svg,map,reception,sky,planePath,approach} from "./plots.js";
+import {el,button,section,link,table,control,select,value,date,get,post,chart,state,settings,set,applyTheme} from "./ui.js";
+import {altitude,svg,map,reception,sky,approach} from "./plots.js";
 import {voices,preview,demo,reconcileQuiet} from "./audio-alerts.js";
-import {radarCard} from "./visual-views.js";
-import {radarTelemetry} from "./presentation.js";
+export {radar} from "./command-center.js";
 export {spot,records} from "./visual-views.js";
 export {heatmap} from "./history-map.js";
 const hexPattern=/^[0-9a-f]{6}$/;
@@ -11,108 +10,9 @@ const deploymentNote="Dane lokalne · tar1090";
 const callsign=p=>p.flight||p.callsign||p.hex.toUpperCase();
 const speed=p=>value(p.gs,1.852,"km/h");
 const height=p=>p.alt_baro==="ground"?"Na ziemi":value(altitude(p),1,"m");
-const distance=p=>geometry(state.site,p).km.toFixed(1)+" km";
-const toReplay=h=>{state.replay=h;location.hash="replay";};
 const small=(root,text)=>el(root,"p",text,"muted");
 const fail=(root,text="Nie udało się odczytać danych.")=>el(root,"p",text,"error");
 
-function favoriteButton(root,hex){
-    if(!hex)return;
-    const b=button(root,state.favorites.has(hex)?"★ Ulubiony":"☆ Do ulubionych",async()=>{
-        b.disabled=true;
-        try{
-            const enabled=await favorite(hex);
-            b.textContent=enabled?"★ Ulubiony":"☆ Do ulubionych";
-            b.setAttribute("aria-pressed",enabled);
-        }catch{b.textContent="Spróbuj ponownie";}finally{b.disabled=false;}
-    });
-    b.setAttribute("aria-pressed",state.favorites.has(hex));
-}
-function detail(root,p,code= p.hex){
-    el(root,"h2",callsign(p));
-    small(root,[code.toUpperCase(),p.t,p.r].filter(Boolean).join(" · "));
-    const telemetry=el(root,"div",undefined,"flight-metrics");
-    for(const [label,datum] of [["Wysokość",height(p)],["Prędkość",speed(p)],["Odległość",distance(p)]]){
-        const cell=el(telemetry,"div");el(cell,"small",label);el(cell,"strong",datum);
-    }
-    const model=el(root,"small",p.desc||"");
-    const cached=state.metadata.get(code);
-    if(cached?.model)model.textContent=cached.model;
-    else if(!cached)metadata(code,AbortSignal.timeout(3500)).then(m=>{
-        if(model.isConnected)model.textContent=[m.registration,m.model].filter(Boolean).join(" · ");
-    }).catch(()=>{});
-    const actions=el(root,"div",undefined,"controls");
-    favoriteButton(actions,code);
-    button(actions,"Odtwórz",()=>toReplay(code));
-    button(actions,"Karta",()=>{state.catalogHex=code;location.hash="spot";});
-}
-export function radar(root,signal){
-    const layout=el(root,"div",undefined,"radar-layout");
-    const telemetry=radarTelemetry(layout,signal);
-    const stage=el(layout,"section",undefined,"panel stage");
-    const top=el(stage,"div",undefined,"panel-head");
-    const head=el(top,"div",undefined,"scope-heading");
-    el(head,"h2","Sytuacja powietrzna");
-    el(head,"small","Pozycje i ślady ADS-B");
-    const controls=el(top,"div",undefined,"controls");
-    select(controls,"Skala",[[20,"20 km"],[50,"50 km"],[100,"100 km"],[200,"200 km"],[400,"400 km"]],
-        settings.range,n=>{set("range",Number(n));drawScope();update();});
-    const plot=chart(stage,"-282 -278 564 556","Radar, północ i odległość samolotów","scope-svg");
-    const floating=radarCard(stage,plot,signal);
-    const demoMark=button(controls,"DEMO · Zakończ",()=>state.stopDemo?.());demoMark.hidden=true;
-    const footer=el(stage,"div",undefined,"scope-foot");
-    for(const [name,tint] of [["Cywilne","var(--accent)"],["Nisko / ziemia","var(--warning)"],
-        ["Wojskowe","#c3a5fa"],["Śmigłowce","#a0dda6"],["Cargo","#80b5ff"],["Alarm","var(--danger)"]]){
-        const token=el(footer,"span");el(token,"i",undefined,"legend-dot").style.background=tint;token.append(name);
-    }
-    const traffic=el(layout,"section",undefined,"panel tracks");
-    const title=el(el(traffic,"div",undefined,"panel-head"),"h2","Ruch w zasięgu");
-    const list=el(traffic,"div",undefined,"track-list");
-    const card=el(traffic,"div",undefined,"detail flow");
-    let display;
-    const drawScope=()=>display=scope(plot,state.site,settings.range,settings.rotation,settings.cities);
-    function choose(hex) {
-        state.selected=hex;state.autoSelected="";state.autoNext=Date.now()+45000;
-        const plotBounds=plot.getBoundingClientRect();
-        if(innerWidth<=650&&(plotBounds.top<0||plotBounds.bottom>innerHeight))plot.scrollIntoView({block:"center"});
-        update();
-    }
-    function update(){
-        demoMark.hidden=!state.demoPlane;
-        const visible=(state.demoPlane?[...state.aircraft,state.demoPlane]:state.aircraft).map(p=>({p,km:geometry(state.site,p).km}))
-            .filter(x=>x.km<=settings.range).sort((a,b)=>a.km-b.km);
-        telemetry(visible.filter(({p})=>!p.demo));
-        const shown=visible.slice(0,200).map(({p})=>p);
-        targets(display,shown,state.demoPlane?new Map([...state.trails,[state.demoPlane.hex,state.demoTrail]]):state.trails,state.selected,settings.rotation,settings.range,choose);
-        title.textContent="Ruch w zasięgu · "+visible.length;
-        const scroll=list.scrollTop, focus=document.activeElement?.dataset?.track;
-        list.replaceChildren();
-        const buttons=new Map();
-        for(const plane of shown){
-            const b=button(list,undefined,()=>choose(plane.hex),"track");
-            b.dataset.track=plane.hex;buttons.set(plane.hex,b);
-            b.setAttribute("aria-pressed",plane.hex===state.selected);
-            const icon=svg(b,"svg",{viewBox:"-12 -12 24 24",class:"icon","aria-hidden":true});
-            svg(icon,"path",{d:planePath,fill:color(plane),transform:"rotate(35)"});
-            const main=el(b,"span");
-            el(main,"strong",callsign(plane));el(main,"small",[plane.t,height(plane)].filter(Boolean).join(" · "));
-            el(b,"small",distance(plane),"mono");
-        }
-        if(!shown.length)small(list,"Brak aktualnych pozycji w tej skali.");
-        list.scrollTop=scroll;if(focus)buttons.get(focus)?.focus({preventScroll:true});
-        const plane=shown.find(p=>p.hex===state.selected);
-        stage.classList.toggle("spotlight",Boolean(plane&&state.kiosk&&state.autoSelected===plane.hex));
-        floating(plane);
-        if(!card.contains(document.activeElement)||card.dataset.hex!==state.selected){
-            card.replaceChildren();card.dataset.hex=state.selected;
-            if(plane?.demo)small(card,"DEMO · "+callsign(plane)+" · "+height(plane)+" · "+speed(plane));
-            else if(plane)detail(card,plane);
-            else small(card,"Wybierz samolot na radarze lub na liście.");
-        }
-    }
-    drawScope();update();
-    return update;
-}
 function stat(root,label,amount,note){
     const tile=el(root,"div",undefined,"panel stat");
     small(tile,label);el(tile,"b",amount);el(tile,"small",note);
@@ -219,8 +119,16 @@ export function skyview(root){
     select(tools,"Niebo",[["auto","Automatyczne"],["day","Dzień"],["night","Noc"]],light,v=>{light=v;update();});
     control(tools,"Azymut °",{value:heading,min:0,max:359,step:1,action:n=>{heading=n;update();}});
     control(tools,"Pole widzenia °",{value:fov,min:30,max:180,step:1,action:n=>{fov=n;update();}});
+    const instruments=el(panel,"div",undefined,"sky-instruments");
+    const readings=["Azymut centralny","Pole widzenia","Widoczne samoloty","Najwyższa elewacja"].map(label=>{
+        const column=el(instruments,"div");el(column,"span",label);return el(column,"strong","—");
+    });
     const drawing=chart(panel,"0 0 840 440","Azymut i kąt wzniesienia widocznych samolotów");
-    const update=()=>sky(drawing,state.aircraft,state.site,heading,fov,light);
+    const update=()=>{
+        const {visible,maximum}=sky(drawing,state.aircraft,state.site,heading,fov,light);
+        const metrics=[heading+"°",fov+"°",String(visible),maximum===null?"—":maximum.toFixed(1)+"°"];
+        readings.forEach((element,i)=>element.textContent=metrics[i]);
+    };
     update();
     small(panel,"Panorama jest ilustracją Beskidów. Pozycje samolotów wynikają z geometrii odbioru. Model nie uwzględnia przesłaniania przez teren.");
     return update;
@@ -252,6 +160,8 @@ export async function diagnostics(root,signal){
 export function options(root,signal){
     const grid=el(root,"div",undefined,"settings-grid");
     const receiver=section(grid,"Odbiornik i radar");
+    const station=control(receiver,"Nazwa stacji",{type:"text",value:settings.stationName,action:v=>{set("stationName",v.trim()||"Beskidy");document.getElementById("command-station-name").textContent=settings.stationName;}});station.maxLength=28;
+    control(receiver,"Model odbiornika",{type:"text",value:settings.receiverLabel,action:v=>set("receiverLabel",v.trim()||"Odbiornik ADS-B")}).maxLength=28;
     const coords=el(receiver,"form",undefined,"flow");
     const lat=control(coords,"Szerokość geograficzna",{value:state.site.lat,min:-90,max:90,step:"any"});
     const lon=control(coords,"Długość geograficzna",{value:state.site.lon,min:-180,max:180,step:"any"});
@@ -269,6 +179,7 @@ export function options(root,signal){
     number(receiver,"Obrót radaru °","rotation",0,359);
     number(receiver,"Promień alertów (km)","alertsRange",5,400);
     toggle(receiver,"Etykiety miejscowości","cities");
+    toggle(receiver,"Podkład OpenStreetMap na radarze","radarTiles");
     const style=section(grid,"Wygląd i tryb kioskowy");
     select(style,"Motyw",[["control","Centrum kontroli"],["beskidy","Beskidy"],["night","Nocny"]],settings.theme,v=>{set("theme",v);applyTheme();});
     toggle(style,"Automatyczny motyw nocny","autoNight");

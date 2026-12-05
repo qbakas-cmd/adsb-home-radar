@@ -23,7 +23,9 @@ const routes={radar:screens.radar,dashboard:screens.dashboard,spot:screens.spot,
     heatmap:screens.heatmap,antenna:screens.antenna,sky:screens.skyview,records:screens.records,
     health:screens.diagnostics,settings:screens.options};
 const nav=$("navigation");
-for(const [id,[label,,path]] of Object.entries(paths)){
+const navigationOrder=["radar","dashboard","spot","replay","heatmap","antenna","sky","records","ranking","profile","health","settings"];
+for(const id of navigationOrder){
+    const [label,,path]=paths[id];
     const a=el(nav,"a");a.href="#"+id;a.dataset.route=id;a.title=label;
     const icon=svg(a,"svg",{class:"icon",viewBox:"0 0 24 24","aria-hidden":true});
     svg(icon,"path",{d:path,stroke:"currentColor",fill:"none","stroke-width":1.55,
@@ -145,6 +147,7 @@ document.addEventListener("pointerdown",()=>active=Date.now(),{passive:true});
 function clockTick(){
     const now=new Date();
     $("clock").textContent=clock.format(now)+" UTC";
+    $("command-local-date").textContent=now.toLocaleDateString("pl-PL",{weekday:"short",day:"numeric",month:"long",year:"numeric"});
     $("saver-clock").textContent=localClock.format(now);
     $("saver-date").textContent=localDate.format(now);
     if(settings.idle>0&&now.getTime()-active>=settings.idle*60000&&$("notification").hidden){
@@ -157,6 +160,10 @@ setInterval(clockTick,1000);
 applyTheme();
 const [site,favorites,rules]=await Promise.allSettled(["/api/site","/api/favorites","/api/collector-rules"].map(path=>get(path,AbortSignal.timeout(3800))));
 if(site.status==="fulfilled")state.site=site.value;
+$("command-station-alt").textContent=Number.isFinite(state.site.alt)?state.site.alt.toLocaleString("pl-PL")+" m n.p.m.":"Stacja ADS-B";
+$("command-station-name").textContent=settings.stationName||"Beskidy";
+$("fullscreen").addEventListener("click",()=>document.querySelector(".command-preferences").open=false);
+$("kiosk").addEventListener("click",()=>document.querySelector(".command-preferences").open=false);
 if(favorites.status==="fulfilled")state.favorites=new Set(favorites.value);
 if(rules.status==="fulfilled")state.rareModels=new Set(rules.value.rare_models);
 addEventListener("hashchange",open);

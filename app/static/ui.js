@@ -1,5 +1,5 @@
 export const settings = {theme:"control", range:100, rotation:0, alertsRange:50, volume:70,
-    quiet:false, quietSchedule:true, quietFrom:22, quietTo:6, nightFrom:21, nightTo:6, autoNight:false, idle:5, cities:true, kioskSpotlight:true,
+    quiet:false, quietSchedule:true, quietFrom:22, quietTo:6, nightFrom:21, nightTo:6, autoNight:false, idle:5, cities:true, kioskSpotlight:true, radarTiles:true, radarFloating:false, stationName:"Beskidy", receiverLabel:"Odbiornik ADS-B",
     military:true, rare:true, rescue:true, emergency:true, favorite:true, logEvents:true};
 try {
     const saved=JSON.parse(localStorage.getItem("adsbConsole")||"{}");
