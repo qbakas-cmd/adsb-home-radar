@@ -1,0 +1,18 @@
+{
+  "name": "ADS-B Home Radar",
+  "short_name": "ADS-B Radar",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#091725",
+  "background_color": "#091725",
+  "lang": "pl",
+  "icons": [
+    {
+      "src": "/static/radar-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

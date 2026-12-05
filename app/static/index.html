@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="pl" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADS-B Home Radar · Beta 0.9</title>
+
+<style id="mobileRadarLayout">
+@media (max-width: 700px) and (orientation: portrait) {
+ html,body{overflow:auto;height:auto;min-height:100%;overscroll-behavior-y:contain}
+ body[style*="brightness"]{filter:none!important}
+ body.mobileNight{background:#040d15}
+ body.mobileNight #bigradar,body.mobileNight #viewbar,body.mobileNight #observebar,body.mobileNight #alertControl{opacity:.82}
+ body{position:relative;display:flex;flex-direction:column;min-height:100dvh;padding:6px 6px max(6px,env(safe-area-inset-bottom));box-sizing:border-box;gap:5px;background:#06131d}
+ #bigradar{position:relative;inset:auto;order:2;overflow:hidden;border-radius:16px;padding:5px 0;box-sizing:border-box}
+ #radarHud{position:relative;inset:auto;padding:0 8px 2px}
+ #radarMark{width:25px;height:25px;font-size:17px;flex:none}
+ #radarName{font-size:14px;letter-spacing:.06em}
+ #radarSub{font-size:8px;letter-spacing:.06em}
+ #bigradar #brsvg{position:relative;inset:auto;width:100%;height:min(calc(100vw - 12px),max(190px,calc(100dvh - 260px)));display:block}
+ #radarFoot{position:relative;inset:auto;max-width:none;padding:3px 8px;font-size:10px;line-height:1.5}
+ #radarLive{font-size:10px;padding:4px 8px}
+ #brzoom{position:relative;inset:auto;transform:none;flex-direction:row;justify-content:center;gap:12px;margin:3px 0}
+ #brzoom .zb{width:44px;height:44px;line-height:42px;font-size:26px}
+ #brkm{font-size:14px}
+ #bralt{position:relative;inset:auto;width:auto;display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;padding:3px 12px;font-size:11px}
+ #viewbar{position:relative;inset:auto;transform:none;order:1;flex-wrap:wrap;justify-content:center;gap:6px!important}
+ #viewbar .pill{height:36px;font-size:11px!important;padding:0 6px!important}
+ #viewbar img.navIcon{width:16px!important;height:16px!important;min-width:16px!important;flex-basis:16px!important}
+ #observebar{position:relative;inset:auto;transform:none;order:3;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ #observebar .pill{height:48px;min-width:0;flex-direction:column;justify-content:center;gap:2px;font-size:11px;padding:3px}
+ #observebar img.navIcon{width:19px!important;height:19px!important;flex-basis:19px!important}
+ #alertControl{position:relative;inset:auto;order:4;display:flex;align-items:center;justify-content:space-between;font-size:12px;padding:0 8px}
+ #alertRange{min-height:36px;font-size:16px}
+ #viewbar #statsbtn b{font-size:1.05em}
+ #brsvg text{font-weight:500}
+ #idleScreen{position:fixed;inset:0}
+ body.mobileNight #idleScreen{background:#02070b}
+ #card,#history,#labPanel,#radarSettings,#stats{position:fixed!important;inset:0!important;overflow:auto!important;padding:16px!important;font-size:15px!important;box-sizing:border-box;overscroll-behavior:contain}
+ #card #left{max-width:none;padding-top:12px}
+ #card #close{position:sticky;top:0;right:auto;float:right;font-size:15px;padding:12px;z-index:2}
+ #card #dist{position:static;text-align:left;font-size:24px;padding-top:8px}
+ #flight{font-size:38px;overflow-wrap:anywhere}
+ #airline,#route{font-size:20px} #route small,.doubt{font-size:14px!important}
+ #card .row,#card .row.small{font-size:16px;margin:8px 0}
+ #card #others,#card #radar,#card #photobox,#card #dbg{position:static;inset:auto;width:100%;max-width:none;margin:12px 0}
+ #card #radar{height:220px} #card #others .r,#card #others .t,#credit,#dbg{font-size:13px;white-space:normal}
+ #sgrid,#histRecords{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #stats .ttl{font-size:24px} #stats .ttl small{font-size:14px}
+ #stats .tile b{font-size:22px} #stats .tile span,#stats .tile small,#stats .rk div,#stats #slist div{font-size:13px}
+ #history table,#labPanel table{display:block;max-width:100%;overflow-x:auto;font-size:13px}
+ #history .histgrid{grid-template-columns:1fr}
+ #labBody .coverageLayout{grid-template-columns:1fr;gap:12px}
+ #labBody .coverageLayout svg{height:auto;aspect-ratio:1;max-height:none}
+ .coverageStats strong{font-size:24px}
+ .spotGallery{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .spotGallery article{padding:7px;overflow-wrap:anywhere}
+ #labPanel button,#labPanel select,#history button,#history select,#radarSettings input,#radarSettings select,#radarSettings button{min-height:44px;font-size:16px;max-width:100%;box-sizing:border-box}
+ #specialAlert{position:fixed!important;top:12px!important;max-height:80dvh;overflow:auto}
+ #idleClockGroup{max-width:94vw} #idleDate{font-size:clamp(16px,5vw,26px)}
+}
+@media (max-height:500px) and (orientation:landscape) and (pointer:coarse){
+ #observebar{left:2vw;gap:6px}
+ #observebar .pill{height:40px;font-size:12px;min-width:100px}
+ #viewbar .pill{height:32px;font-size:11px!important}
+ #brzoom .zb{width:36px;height:36px;line-height:34px;font-size:24px}
+ #bralt{font-size:10px;bottom:12vh}
+ #card{overflow:auto}
+}
+</style><link rel="stylesheet" href="/static/frame.css">
+<link rel="stylesheet" href="/static/beta.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#091725">
+</head>
+<body>
+
+
+<div id="bigradar"><div id="radarThemeLayer" aria-hidden="true"></div>
+  <div id="radarHud"><div id="radarBrand"><div id="radarMark">◎</div><div><div id="radarName">ADS-B HOME RADAR</div><div id="radarSub">MONITORING PRZESTRZENI POWIETRZNEJ</div></div></div></div>
+  <div id="radarFoot"><span id="radarLive">OCZEKIWANIE</span> &nbsp; ZASIĘG <b id="footRange"></b> &nbsp; | &nbsp; ALERT <b id="footAlert"></b></div>
+  <svg id="brsvg" viewBox="-103 -105 206 210"></svg>
+  <div id="bralt"></div>
+  <div id="brzoom"><div class="zb" id="brIn">+</div><div id="brkm"></div><div class="zb" id="brOut">&minus;</div></div>
+</div>
+
+<div id="alertControl">WYKRYWANIE <select id="alertRange" aria-label="Promień wykrywania"></select></div>
+<div id="demoBanner" style="display:none;position:fixed;top:1vh;left:50%;transform:translateX(-50%);z-index:15;background:#40294f;color:#fff;padding:8px 14px;border:2px solid #e68bbd;border-radius:8px">TRYB DEMO · <span id="demoInfo"></span> <button id="demoStop">Zakończ</button></div><div id="specialAlert" role="status" style="display:none;position:absolute;top:12vh;left:50%;transform:translateX(-50%);width:min(86vw,540px);z-index:13;background:#091725;color:#eaf6ff;border:3px solid #e9b74e;border-radius:12px;padding:16px;box-sizing:border-box;box-shadow:0 8px 30px #0009;pointer-events:auto"><button id="specialClose" style="float:right;background:#123047;color:white;border:1px solid #42677e;border-radius:5px;padding:6px">✕</button><div id="specialCategory" style="font-weight:bold"></div><h2 id="specialTitle" style="margin:.4em 0"></h2><div id="specialDetails"></div></div>
+<div id="labPanel" style="display:none;position:absolute;inset:0;z-index:14;background:#091725;color:#eaf6ff;padding:3vh 3vw;overflow:auto;box-sizing:border-box;font-size:clamp(14px,2vh,22px)">
+<button id="labClose" style="float:right">✕ Radar</button><h2 id="labTitle">Laboratorium ADS-B</h2>
+<nav id="labNav"><button data-lab="alerts">Alerty i przeloty</button><button data-lab="demo">DEMO</button><button data-lab="diag">Diagnostyka</button></nav>
+<div id="labBody"></div></div>
+
+<div id="radarSettings" style="display:none;position:absolute;inset:0;z-index:15;background:#091725;color:#eaf6ff;padding:3vh 4vw;overflow:auto;box-sizing:border-box;font-size:clamp(14px,2.3vh,24px)">
+<button id="settingsClose" type="button" style="float:right">✕ Radar</button><h2 style="color:#64dce8">Ustawienia radaru</h2>
+<p>Współrzędne i ustawienia są zapisywane lokalnie w tej przeglądarce.</p>
+<form id="radarSettingsForm" style="max-width:560px;display:grid;gap:1.2vh">
+<label>Szerokość geograficzna (°)<input id="setLat" type="number" min="-90" max="90" step="any" required></label>
+<label>Długość geograficzna (°)<input id="setLon" type="number" min="-180" max="180" step="any" required></label>
+<label>Wysokość n.p.m. (m)<input id="setAlt" type="number" min="-500" max="9000" step="any" required></label>
+<label>Orientacja radaru (0 = północ, 90 = wschód)<input id="setUp" type="number" min="0" max="359" step="1" required></label>
+<label>Głośność dzienna (%)<input id="setVol" type="number" min="0" max="100" step="1" required></label>
+<fieldset><legend>Powiadomienia specjalne</legend>
+<label><span><input type="checkbox" id="spRare"> Rzadkie typy</span></label>
+<label><span><input type="checkbox" id="spMilitary"> Wojskowe (metadane odbiornika)</span></label>
+<label><span><input type="checkbox" id="spRescue"> Ratunkowe (rozpoznany callsign)</span></label>
+<label><span><input type="checkbox" id="spEmergency"> Kody awaryjne</span></label>
+<label><span><input type="checkbox" id="spFavorite"> Ulubione</span></label>
+<label><span><input type="checkbox" id="spVoice"> Polski komunikat głosowy</span></label>
+<label><span><input type="checkbox" id="spSound"> Dodatkowy sygnał dźwiękowy</span></label>
+<label style="display:none"><span><input type="checkbox" id="spNight"> Zezwól na dźwięk i głos w nocy</span></label><p>Tryb cichy: codziennie 19:00–06:00. Wszystkie dźwięki wyłączone.</p>
+<label>Głośność głosu (%) <input id="spVolume" type="number" min="0" max="100" value="80"></label>
+<label>Komunikat testowy <select id="spSample"><option value="test">test.mp3</option><option value="military">military.mp3</option><option value="rare">rare.mp3</option><option value="rescue">rescue.mp3</option><option value="emergency">emergency.mp3</option><option value="favorite">favorite.mp3</option><option value="startup">startup.mp3</option><option value="offline">offline.mp3</option><option value="online">online.mp3</option></select></label><small id="spHealth"></small>
+<button type="button" id="spTest">Test głosu</button><small id="spStatus"></small></fieldset>
+<fieldset><legend>Personalizacja wyglądu</legend><label>Motyw graficzny<select id="themeChoice"><option value="classic">Classic Radar</option><option value="beskidy">Beskidy Twilight</option><option value="dynamic">Beskidy Dynamic</option><option value="topo">Topographic</option><option value="retro">Retro ATC</option><option value="airport">Airport Night</option><option value="space">Stratosphere</option></select></label><label>Intensywność tła <output id="themePercent">25%</output><input id="themeOpacity" type="range" min="0" max="100" step="5" value="25"></label><label style="display:flex;align-items:center"><input id="themeDim" type="checkbox" checked> Dodatkowe przyciemnienie tła nocą</label><div id="themePreview"></div></fieldset><button type="submit">Zapisz i odśwież radar</button><p id="settingsError" role="alert"></p><label>Wygaszacz ekranu<select id="idleMinutes"><option value="0">Wyłączony</option><option value="1">1 minuta</option><option value="3">3 minuty</option><option value="5">5 minut</option><option value="10">10 minut</option><option value="15">15 minut</option><option value="30">30 minut</option></select></label><button type="button" id="idlePreview">Włącz wygaszacz teraz</button></form>
+</div>
+
+<div id="recordDetail" role="dialog" aria-label="Szczegóły rekordu" style="display:none"></div><div id="history"><button id="histClose" style="float:right">✕ Radar</button><h2>Archiwum ADS-B</h2><select id="histPeriod"><option value="1" selected>Dzisiaj</option><option value="7">Ostatnie 7 dni</option><option value="30">Ostatnie 30 dni</option><option value="90">Ostatnie 90 dni</option></select> <button id="histExport">Eksport JSON</button><p id="histNote"></p><h2>Rekordy lotnicze</h2><div id="histRecords"></div><h2>Statystyki dzienne</h2><div id="histDays"></div><div class="histgrid" id="histRanks"></div><h2>Ruch według godziny pierwszego wykrycia</h2><div class="bars" id="histBars"></div><div style="display:flex;justify-content:space-between"><span>00:00</span><span>12:00</span><span>23:00</span></div></div>
+<div id="observebar"><button class="pill" id="betaOpen">Dashboard</button><div class="pill" id="rangebtn"><img class="navIcon" alt="" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20aria-hidden%3D%22true%22%20fill%3D%22none%22%20stroke%3D%22%2364dce8%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%229%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%225%22%2F%3E%3Cpath%20d%3D%22m12%2012%207-7%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221%22%2F%3E%3C%2Fsvg%3E">Zasięgi</div><div class="pill" id="spotbtn"><img class="navIcon" alt="" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20aria-hidden%3D%22true%22%20fill%3D%22none%22%20stroke%3D%22%2364dce8%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m17%2021-5-4-5%204v-3l3-3v-4L3%2014v-3l7-5V3a2%202%200%200%201%204%200v3l7%205v3l-7-3v4l3%203z%22%2F%3E%3C%2Fsvg%3E">PlaneSpotter</div><div class="pill" id="skybtn"><img class="navIcon" alt="" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20aria-hidden%3D%22true%22%20fill%3D%22none%22%20stroke%3D%22%2364dce8%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m2%2020%207-11%204%206%203-4%206%209z%22%2F%3E%3Ccircle%20cx%3D%2217%22%20cy%3D%225%22%20r%3D%222%22%2F%3E%3C%2Fsvg%3E">SkyView</div></div><div id="viewbar"><div id="quietRadar" class="pill" style="display:none;color:#e9b74e" role="status">🔇 TRYB CICHY</div><div class="pill" id="labbtn"><img class="navIcon" alt="" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20aria-hidden%3D%22true%22%20fill%3D%22none%22%20stroke%3D%22%2364dce8%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M9%203h6M10%203v7L4%2020a1%201%200%200%200%201%201h14a1%201%200%200%200%201-1l-6-10V3M7%2015h10%22%2F%3E%3C%2Fsvg%3E">LAB</div><div class="pill" id="settingsbtn" role="button" tabindex="0"><img class="navIcon" alt="" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20aria-hidden%3D%22true%22%20fill%3D%22none%22%20stroke%3D%22%2364dce8%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%223%22%2F%3E%3Cpath%20d%3D%22m10%202%204%200%201%203%203%201%203%200%201%204-2%202%200%202%202%202-2%204-3-1-2%201-1%202h-4l-1-2-2-1-3%201-2-4%202-2v-2l-2-2%201-4h3l3-1z%22%2F%3E%3C%2Fsvg%3E">Ustawienia</div>
+  <div class="pill on" id="vbMap">Mapa</div>
+  <div class="pill" id="vbRadar">Radar</div>
+  <div class="pill" id="statsbtn" title="Samoloty wykryte dzisiaj"><img class="navIcon" alt="" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20aria-hidden%3D%22true%22%20fill%3D%22none%22%20stroke%3D%22%2364dce8%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%2020h18M5%2016v-4m5%204V8m5%208V5m5%2011V2%22%2F%3E%3C%2Fsvg%3E">Dziś wykryto: <b id="sbn">0</b></div>
+</div>
+
+<div id="stats">
+  <div id="sclose">&#10005; Radar</div>
+  <div class="ttl">Dziś nad Tobą<small id="sdate"></small></div>
+  <div id="sgrid">
+    <div class="tile rank"><span>Najwyżej</span><div class="rk" id="rkAlt"></div></div>
+    <div class="tile rank"><span>REKORD · NAJNIŻEJ</span><div class="rk" id="rkLow"></div></div>
+    <div class="tile rank"><span>Najbliżej</span><div class="rk" id="rkDist"></div></div>
+    <div class="tile rank"><span>Najszybciej</span><div class="rk" id="rkSpd"></div></div>
+    <div class="tile rank"><span>REKORD · NAJWOLNIEJ</span><div class="rk" id="rkSlow"></div></div>
+    <div class="tile"><span>Samolotów dziś</span><b id="sn">0</b><small>&nbsp;</small></div>
+  </div>
+  <h3>Ostatni goście · samoloty wykryte w promieniu alertu</h3>
+  <div id="slist"></div>
+</div>
+
+<div id="card">
+  <div id="close">&#10005; Radar</div>
+  <div id="dist"></div>
+  <div id="left">
+    <div id="flight"></div>
+    <div id="airline"></div>
+    <div id="route"></div>
+    <div class="row"><span>Samolot: </span><b id="type"></b></div>
+    <div class="row"><span>Wysokość: </span><b id="alt"></b><span id="vs"></span></div>
+    <div class="row"><span>Prędkość: </span><b id="spd"></b></div>
+    <div class="row"><span>Kierunek: </span><b id="trk"></b></div>
+    <div class="row small"><span>Patrz: </span><span id="look"></span></div>
+    <div class="row small"><span>Najbliżej: </span><b id="cpa"></b></div>
+  </div>
+  <div id="others"></div>
+  <div id="dbg"></div>
+  <div id="radar"></div>
+  <div id="photobox"><a id="photolink" role="button" tabindex="0" aria-label="Powiększ zdjęcie"><img id="photo" alt=""></a><div id="credit"></div></div>
+</div>
+
+
+<div id="photoViewer" role="dialog" aria-label="Powiększone zdjęcie" aria-modal="true"><button id="photoViewerClose" type="button">✕ Zamknij</button><img id="photoViewerImg" alt="Zdjęcie samolotu"><div id="photoViewerCredit"></div></div>
+<div id="idleScreen" role="button" tabindex="0" aria-label="Dotknij, aby wrócić do radaru"><div id="idleClockGroup"><div id="idleBrand">ADS-B HOME RADAR</div><div id="idleClock"></div><div id="idleDate"></div><div id="quietClock" style="display:none;color:#e9b74e;font-size:clamp(16px,2.5vw,30px);margin-top:2vh">🔇 TRYB CICHY · 19:00–06:00</div><p style="color:#68818d">RADAR AKTYWNY · Dotknij, aby wrócić</p></div></div>
+</html>
+<dialog id="betaPanel" aria-labelledby="betaTitle"><header><h2 id="betaTitle">Dashboard</h2><form method="dialog"><button>Zamknij</button></form></header><nav id="betaNav"></nav><div id="betaBody"></div></dialog>
+<script src="/static/receiver.js" defer></script>
+<script src="/static/radar.js" defer></script>
+<script src="/static/history-settings.js" defer></script>
+<script src="/static/alerts-collection.js" defer></script>
+<script src="/static/planespotter.js" defer></script>
+<script src="/static/observation.js" defer></script>
+<script src="/static/kiosk.js" defer></script>
+<script src="/static/beta.js" defer></script>
+</body></html>

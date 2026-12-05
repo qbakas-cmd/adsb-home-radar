@@ -1,0 +1,113 @@
+"""Experimental read-only ADS-B collector; no changes to upstream receiver."""
+import json
+import math
+import os
+import re
+import sqlite3
+import time
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+from urllib.request import urlopen
+from contextlib import closing
+DB=os.environ.get("RADAR_DB","/data/history.sqlite")
+FEED=os.environ.get("RADAR_FEED","http://tar1090/data/aircraft.json")
+TZ_NAME = os.environ.get("TZ", "Europe/Warsaw")
+TZ = timezone.utc if TZ_NAME == "UTC" else ZoneInfo(TZ_NAME)
+status={"last_success":None,"error":"Oczekiwanie na odbiornik","aircraft":0,"positioned":0,"positions_paused":False}
+MAX_DB_BYTES=int(os.environ.get("RADAR_MAX_DB_MB","512"))*1024*1024
+RETENTION_DAYS=max(0,int(os.environ.get("RADAR_POSITION_DAYS","0")))
+feed={"aircraft":[]}
+live=[]
+def connect():
+    db=sqlite3.connect(DB,timeout=10)
+    db.row_factory=sqlite3.Row
+    return db
+def init():
+    with closing(connect()) as db, db:
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute("""CREATE TABLE IF NOT EXISTS daily (
+        day TEXT NOT NULL, hex TEXT NOT NULL, first REAL NOT NULL, last REAL NOT NULL,
+        callsign TEXT, max_alt_ft REAL, min_alt_ft REAL, max_speed_kt REAL,
+        PRIMARY KEY(day,hex))""")
+        db.execute("""CREATE TABLE IF NOT EXISTS positions (bucket INTEGER, hex TEXT, lat REAL, lon REAL, alt_ft REAL, speed_kt REAL, PRIMARY KEY(bucket,hex)) WITHOUT ROWID""")
+        db.execute("CREATE INDEX IF NOT EXISTS positions_hex ON positions(hex,bucket)")
+def number(v):
+    return v if type(v) in (int,float) and math.isfinite(v) else None
+def current_feed():
+    last = status["last_success"]
+    return feed if last and time.time() - last < 40 else None
+
+
+FIELDS = ("hex", "flight", "lat", "lon", "track", "alt_baro", "alt_geom",
+          "gs", "seen", "seen_pos", "dbFlags", "category", "squawk", "t", "r",
+          "desc", "baro_rate", "geom_rate", "nav_heading", "rssi")
+
+
+def ingest(data, now, trim=False):
+    global live, feed
+    raw = data["aircraft"]
+    if not isinstance(raw, list) or len(raw) > 5000:
+        raise ValueError("Invalid aircraft list")
+    day = datetime.fromtimestamp(now, TZ).date().isoformat()
+    rows, positions, snapshot = [], [], []
+    for aircraft in raw:
+        if not isinstance(aircraft, dict):
+            continue
+        hex_code = str(aircraft.get("hex", "")).lower()
+        seen = number(aircraft.get("seen"))
+        if not re.fullmatch("[0-9a-f]{6}", hex_code) or seen is None or not 0 <= seen <= 60:
+            continue
+        alt = number(aircraft.get("alt_baro"))
+        callsign = str(aircraft.get("flight") or "").strip()[:16]
+        speed = number(aircraft.get("gs"))
+        rows.append((day, hex_code, now, now, callsign, alt, alt, speed))
+        lat, lon, age = (number(aircraft.get(key)) for key in ("lat", "lon", "seen_pos"))
+        if None in (lat, lon, age) or not (-90 <= lat <= 90 and -180 <= lon <= 180 and 0 <= age <= 30):
+            continue
+        positions.append((int(now//30)*30, hex_code, lat, lon, alt, speed))
+        item = {}
+        for key in FIELDS:
+            value = aircraft.get(key)
+            if isinstance(value, str):
+                item[key] = value[:160]
+            elif number(value) is not None:
+                item[key] = value
+        item["hex"] = hex_code
+        snapshot.append(item)
+    with closing(connect()) as db, db:
+        db.executemany("""INSERT INTO daily VALUES(?,?,?,?,?,?,?,?)
+        ON CONFLICT(day,hex) DO UPDATE SET last=excluded.last,
+        callsign=COALESCE(NULLIF(excluded.callsign,''),daily.callsign),
+        max_alt_ft=CASE WHEN excluded.max_alt_ft IS NULL THEN daily.max_alt_ft ELSE max(COALESCE(daily.max_alt_ft,excluded.max_alt_ft),excluded.max_alt_ft) END,
+        min_alt_ft=CASE WHEN excluded.min_alt_ft IS NULL THEN daily.min_alt_ft ELSE min(COALESCE(daily.min_alt_ft,excluded.min_alt_ft),excluded.min_alt_ft) END,
+        max_speed_kt=CASE WHEN excluded.max_speed_kt IS NULL THEN daily.max_speed_kt ELSE max(COALESCE(daily.max_speed_kt,excluded.max_speed_kt),excluded.max_speed_kt) END""", rows)
+        allocated = db.execute("PRAGMA page_count").fetchone()[0]
+        reusable = db.execute("PRAGMA freelist_count").fetchone()[0]
+        page_size = db.execute("PRAGMA page_size").fetchone()[0]
+        paused = (allocated - reusable) * page_size >= MAX_DB_BYTES
+        if not paused:
+            db.executemany("INSERT OR IGNORE INTO positions VALUES(?,?,?,?,?,?)", positions)
+        if trim and RETENTION_DAYS:
+            db.execute("DELETE FROM positions WHERE bucket IN (SELECT DISTINCT bucket FROM positions WHERE bucket < ? ORDER BY bucket LIMIT 120)", (int(now)-RETENTION_DAYS*86400,))
+    live = snapshot
+    feed = {"aircraft": snapshot, "messages": number(data.get("messages")), "now": now}
+    status.update(last_success=now, error=None, aircraft=len(rows), positioned=len(snapshot),
+                  messages=feed["messages"], positions_paused=paused)
+
+
+def collect():
+    last_trim = 0
+    while True:
+        try:
+            with urlopen(FEED, timeout=8) as response:
+                payload = response.read(4 * 1024 * 1024 + 1)
+            if len(payload) > 4 * 1024 * 1024:
+                raise ValueError("Feed too large")
+            now = time.time()
+            trim = now - last_trim >= 600
+            ingest(json.loads(payload), now, trim)
+            if trim:
+                last_trim = now
+        except Exception as error:
+            status.update(error=type(error).__name__)
+        time.sleep(10)

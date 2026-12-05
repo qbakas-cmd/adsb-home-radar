@@ -1,0 +1,152 @@
+import http.server
+import json
+import os
+import sqlite3
+import tempfile
+import threading
+import time
+import unittest
+from contextlib import closing
+from pathlib import Path
+from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.request import urlopen
+
+os.environ["TZ"] = "UTC"
+import collector
+import maintenance
+import metadata
+import server
+
+
+def simulated_data(now):
+    return {"now": now, "messages": 5023, "aircraft": [
+        {"hex": "a0b1c2", "flight": "BET001", "lat": 50.32, "lon": 19.31,
+         "alt_baro": 6800, "gs": 230, "track": 55, "seen": 1, "seen_pos": 2,
+         "t": "A320", "r": "TEST-01"},
+        {"hex": "a0b1c3", "flight": "BET002", "lat": 50.41, "lon": 19.12,
+         "alt_baro": 2500, "gs": 125, "track": 240, "seen": 1, "seen_pos": 2,
+         "t": "EC35", "squawk": "7700"},
+        {"hex": "a0b1c4", "seen": 120, "lat": 50.0, "lon": 19.0},
+    ]}
+
+
+class BetaTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.db = self.root / "history.sqlite"
+        self.addCleanup(patch.stopall)
+        patch.object(collector, "DB", str(self.db)).start()
+        patch.object(maintenance, "DB", str(self.db)).start()
+        patch.dict(collector.status, collector.status.copy()).start()
+        collector.init()
+
+    def test_existing_database_and_non_destructive_defaults(self):
+        old_time = int(time.time()) - 90 * 86400
+        with closing(sqlite3.connect(self.db)) as db, db:
+            db.execute("INSERT INTO positions VALUES (?, '112233', 51, 19, 300, 120)", (old_time,))
+            db.execute("INSERT INTO daily VALUES ('2024-01-01','112233',1,2,'OLD',100,50,120)")
+        collector.init()
+        collector.init()
+        now = time.time()
+        collector.ingest(simulated_data(now), now, trim=True)
+        collector.ingest(simulated_data(now), now+1)
+        with closing(collector.connect()) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM positions WHERE hex='112233'").fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT callsign FROM daily WHERE hex='112233'").fetchone()[0], "OLD")
+            self.assertEqual(db.execute("SELECT count(*) FROM daily WHERE hex='a0b1c2'").fetchone()[0], 1)
+
+    def test_history_cap_keeps_existing_positions(self):
+        now = time.time()
+        collector.ingest(simulated_data(now), now)
+        with patch.object(collector, "MAX_DB_BYTES", 0):
+            collector.ingest(simulated_data(now+60), now+60)
+            self.assertTrue(collector.status["positions_paused"])
+        with closing(collector.connect()) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM positions").fetchone()[0], 2)
+
+    def test_backup_copies_history_and_rejects_overwrite(self):
+        now = time.time()
+        collector.ingest(simulated_data(now), now)
+        target = self.root / "backup.sqlite"
+        maintenance.backup(target)
+        with closing(sqlite3.connect(target)) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM positions").fetchone()[0], 2)
+        with self.assertRaises(FileExistsError):
+            maintenance.backup(target)
+
+    def test_http_and_metadata(self):
+        now = time.time()
+        collector.ingest(simulated_data(now), now-60)
+        collector.ingest(simulated_data(now), now)
+
+        class Fixture(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path != "/a0b1c2":
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"registration":"TEST-01","model":"Airbus A320","ignored":"private"}')
+
+            def log_message(self, *args):
+                pass
+
+        def run(instance):
+            worker = threading.Thread(target=instance.serve_forever, daemon=True)
+            worker.start()
+            self.addCleanup(instance.server_close)
+            self.addCleanup(worker.join)
+            self.addCleanup(instance.shutdown)
+            return "http://127.0.0.1:" + str(instance.server_port)
+
+        upstream = run(http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture))
+        patch.object(metadata, "BASE", upstream).start()
+        patch.object(metadata, "CACHE", metadata.OrderedDict()).start()
+        base = run(server.Server(("127.0.0.1", 0), server.Handler))
+
+        def get(path):
+            with urlopen(base + path, timeout=4) as response:
+                return json.load(response)
+
+        self.assertEqual(get("/api/feed")["aircraft"][1]["squawk"], "7700")
+        self.assertEqual(get("/api/days")[0]["aircraft"], 2)
+        self.assertEqual(get("/health")["positioned"], 2)
+        self.assertEqual(len(get("/api/track?hex=a0b1c2")), 2)
+        self.assertEqual(sum(r["samples"] for r in get("/api/heatmap")), 4)
+        self.assertEqual(get("/api/records")["highest"][0]["callsign"], "BET001")
+        self.assertEqual(get("/api/export")["daily"][0]["hex"], "a0b1c2")
+        self.assertEqual(get("/aircraft-db/aircraft/a0b1c2"), {"registration":"TEST-01", "model":"Airbus A320"})
+        for path, code in [("/api/track?hex=x", 400), ("/aircraft-db/aircraft/a0b1c4", 404), ("/audio/secret.mp3", 404)]:
+            with self.assertRaises(HTTPError) as failure:
+                get(path)
+            self.assertEqual(failure.exception.code, code)
+        with patch.dict(collector.status, last_success=now-60):
+            self.assertEqual(get("/api/live"), [])
+            with self.assertRaises(HTTPError) as failure:
+                get("/api/feed")
+            self.assertEqual(failure.exception.code, 503)
+
+    def test_legacy_schema_preserves_columns_and_indexes(self):
+        before = self.root / "legacy.sqlite"
+        with closing(sqlite3.connect(before)) as db, db:
+            db.executescript("""
+                CREATE TABLE daily(day TEXT NOT NULL, hex TEXT NOT NULL, first REAL NOT NULL,
+                    last REAL NOT NULL, callsign TEXT, max_alt_ft REAL, min_alt_ft REAL,
+                    max_speed_kt REAL, PRIMARY KEY(day,hex));
+                CREATE TABLE positions(bucket INTEGER, hex TEXT, lat REAL, lon REAL, alt_ft REAL,
+                    speed_kt REAL, PRIMARY KEY(bucket,hex)) WITHOUT ROWID;
+                CREATE INDEX positions_hex ON positions(hex,bucket);
+                INSERT INTO positions VALUES(1,'abcdef',0,0,100,10);
+            """)
+        with patch.object(collector, "DB", str(before)):
+            collector.init()
+            with closing(collector.connect()) as db:
+                self.assertEqual(db.execute("PRAGMA quick_check").fetchone()[0], "ok")
+                self.assertEqual(db.execute("SELECT hex FROM positions").fetchone()[0], "abcdef")
+
+
+if __name__ == "__main__":
+    unittest.main()
