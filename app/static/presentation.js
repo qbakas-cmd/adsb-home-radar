@@ -14,6 +14,7 @@ export function presentation(){
         full.setAttribute("aria-pressed",active);
         if(!active)close();
     }
+    $("nav-close").onclick=()=>{close();menu.focus({preventScroll:true});};
     menu.onclick=()=>{
         const open=body.classList.toggle("rail-expanded");
         menu.setAttribute("aria-expanded",open);

@@ -1,5 +1,6 @@
 /* Radar & Spotter Experience */
-#nav-toggle { display:none }
+#nav-toggle,#nav-close { display:none }
+.app-fullscreen.rail-expanded #nav-close { display:block;position:absolute;right:9px;top:15px;width:28px;height:28px;padding:0;font-size:18px;line-height:24px }
 .app-fullscreen #nav-toggle { display:inline-flex;align-items:center;white-space:nowrap }
 .app-fullscreen .shell { display:grid;grid-template-columns:58px minmax(0,1fr) }
 .app-fullscreen .rail { width:58px;padding:12px 6px;z-index:6 }
