@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import collector
 import command_summary
+import intelligence
 import collection
 import mqtt
 import operations
@@ -128,7 +129,7 @@ class Handler(BaseHTTPRequestHandler):
                             "application/json", download="adsb-history.json")
             return
         if path=="/health":
-            result={**status, "mqtt": mqtt.state, "version":"0.9.3-beta"}
+            result={**status, "mqtt": mqtt.state, "version":"0.9.4-beta"}
         elif path=="/api/feed":
             result=collector.current_feed()
             if result is None:
@@ -152,8 +153,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"error":"Ranking jest przeliczany"},503)
                 return
             try:
+                query = parse_qs(url.query)
                 with closing(connect()) as db, db:
-                    result = collection.ranking(db,time.time(),collector.TZ)
+                    result = collection.ranking(db,time.time(),collector.TZ,
+                                                query.get("period",["all"])[0],query.get("metric",["sessions"])[0])
+            except ValueError:
+                self.send_json({"error":"Nieprawidłowy okres lub miara"},400)
+                return
             finally:
                 RANKING_QUERY.release()
         elif path == "/api/radar-trails":
@@ -196,23 +202,27 @@ class Handler(BaseHTTPRequestHandler):
                 return
         elif path=="/api/visual-map":
             query = parse_qs(url.query)
-            key = (query.get("period", ["24h"])[0], query.get("mode", ["density"])[0])
-            if key[0] not in visual_data.PERIODS or key[1] not in ("density","tracks"):
+            band = {"all":(None,None),"low":(None,3000),"middle":(3000,8000),"high":(8000,None)}
+            limits = band.get(query.get("band",["all"])[0])
+            key = (query.get("period", ["24h"])[0], query.get("mode", ["density"])[0],
+                   query.get("category", ["all"])[0])
+            if key[0] not in visual_data.PERIODS or key[1] not in ("density","tracks") or limits is None or key[2] not in ("all","civil","military","rescue","cargo","helicopter","other"):
                 self.send_json({"error":"Nieprawidłowy okres lub tryb"}, 400)
                 return
+            cache_key = (*key,*limits)
             if not MAP_QUERY.acquire(blocking=False):
                 self.send_json({"error":"Mapa jest już przeliczana"}, 503)
                 return
             try:
                 now = time.time()
-                cached = MAP_CACHE.get(key)
+                cached = MAP_CACHE.get(cache_key)
                 if cached and now-cached[0]<60:
                     result = cached[1]
                 else:
                     with closing(connect()) as db:
-                        result = visual_data.map_history(db, *key, now)
-                    MAP_CACHE[key] = (now,result)
-                    MAP_CACHE.move_to_end(key)
+                        result = visual_data.map_history(db,key[0],key[1],now,*limits,key[2])
+                    MAP_CACHE[cache_key] = (now,result)
+                    MAP_CACHE.move_to_end(cache_key)
                     if len(MAP_CACHE)>4:
                         MAP_CACHE.popitem(last=False)
             finally:
@@ -246,6 +256,43 @@ class Handler(BaseHTTPRequestHandler):
                     f.hex IS NOT NULL favorite
                 FROM ids LEFT JOIN stats s USING(hex) LEFT JOIN aircraft_catalog c USING(hex)
                 LEFT JOIN favorites f USING(hex) ORDER BY favorite DESC,last DESC LIMIT 1000""")]
+        elif path in ("/api/intelligence","/api/replay-search","/api/sessions","/api/replay-export",
+                      "/api/traffic-replay","/api/antenna-history","/api/station"):
+            query=parse_qs(url.query)
+            param=lambda key,default="": query.get(key,[default])[0]
+            now=time.time()
+            try:
+                with closing(connect()) as db:
+                    if path=="/api/intelligence":
+                        days=int(param("days","7"))
+                        if days not in (1,7,30): raise ValueError()
+                        result=intelligence.period_stats(db,now,collector.TZ,days)
+                    elif path=="/api/station":
+                        result={**intelligence.diagnostics(collector.DB),**status,
+                                "mqtt":mqtt.state,"sqlite":"ok","retention_days":collector.RETENTION_DAYS,
+                                "max_db_mib":collector.MAX_DB_BYTES//1048576}
+                        db.execute("SELECT 1 FROM daily LIMIT 1").fetchone()
+                    elif path=="/api/antenna-history":
+                        days=int(param("days","7"))
+                        if days not in (1,7,30): raise ValueError()
+                        result=intelligence.antenna(db,now,days)
+                    elif path=="/api/replay-search":
+                        result=intelligence.search(db,param("q"))
+                    elif path=="/api/traffic-replay":
+                        result=intelligence.traffic(db,int(param("end",str(int(now)))),now)
+                    else:
+                        code=param("hex")
+                        start=int(param("start")) if param("start") else None
+                        result=intelligence.sessions(db,code,param("day"),collector.TZ,now,start)
+                        if path=="/api/replay-export":
+                            if start is None or not result: raise ValueError()
+                            fmt=param("format")
+                            body=intelligence.export(result,code,fmt)
+                            self.send_bytes(body,"application/xml",download=f"{code}-{start}.{fmt}")
+                            return
+            except (ValueError,OverflowError):
+                self.send_json({"error":"Nieprawidłowy okres, identyfikator lub format"},400)
+                return
         elif path=="/api/track":
             h=parse_qs(url.query).get("hex",[""])[0].lower()
             if not re.fullmatch("[0-9a-f]{6}",h):

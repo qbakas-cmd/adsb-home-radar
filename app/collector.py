@@ -104,10 +104,14 @@ def ingest(data, now, trim=False):
             collection.award_range(db, origin, collection.receiver_peak(db, origin), now)
         if trim and RETENTION_DAYS:
             db.execute("DELETE FROM positions WHERE bucket IN (SELECT DISTINCT bucket FROM positions WHERE bucket < ? ORDER BY bucket LIMIT 120)", (int(now)-RETENTION_DAYS*86400,))
+    prior_time = status.get("last_success")
+    previous_messages = status.get("messages")
+    current_messages = number(data.get("messages"))
+    rate = (current_messages-previous_messages)/(now-prior_time) if (prior_time is not None and now>prior_time and previous_messages is not None and current_messages is not None and current_messages>=previous_messages) else None
     live = snapshot
     feed = {"aircraft": snapshot, "messages": number(data.get("messages")), "now": now}
     status.update(last_success=now, error=None, aircraft=len(rows), positioned=len(snapshot),
-                  messages=feed["messages"], positions_paused=paused)
+                  messages=feed["messages"], message_rate=round(rate,1) if rate is not None else None, positions_paused=paused)
 
 
 def enrich_catalog():

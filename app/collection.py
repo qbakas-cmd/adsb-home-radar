@@ -34,6 +34,11 @@ BADGES = (
     ("military", 1, "Military Hunter"), ("night", 1, "Nocny łowca"),
     ("helicopter", 1, "Wirnikowiec"), ("rare", 1, "Rzadki okaz"), ("distant", 1, "Daleki kontakt"),
 )
+BADGES += tuple((f"{key}-{n}",n,f"{n:,} {label}".replace(","," "))
+                for key,label,levels in (("airframe","egzemplarzy",(500,5000,10000)),
+                 ("model","modeli",(25,50,100)),("airline","przewoźników",(25,50,100)),
+                 ("active","dni z obserwacją",(7,30))) for n in levels)
+BADGES += (("a380",1,"Airbus A380"),("b747",1,"Boeing 747"),("an124",1,"Antonow An-124"))
 
 
 def init(db):
@@ -53,6 +58,8 @@ def init(db):
         name TEXT PRIMARY KEY, updated REAL NOT NULL, value TEXT NOT NULL) WITHOUT ROWID""")
     db.execute("""CREATE TABLE IF NOT EXISTS collection_range (
         site TEXT PRIMARY KEY, peak REAL NOT NULL) WITHOUT ROWID""")
+    db.execute("""CREATE TABLE IF NOT EXISTS collection_session_events (
+        started REAL NOT NULL, hex TEXT NOT NULL, PRIMARY KEY(started,hex)) WITHOUT ROWID""")
     migrated = db.execute("INSERT OR IGNORE INTO visual_migrations VALUES ('collection-092')").rowcount
     if not migrated:
         return
@@ -91,6 +98,10 @@ def queue(db, codes):
 
 def detect(db, rows, timestamp, hour):
     codes = {row[1] for row in rows}
+    db.executemany("""INSERT OR IGNORE INTO collection_session_events(started,hex)
+        SELECT ?,? WHERE NOT EXISTS (SELECT 1 FROM collection_sessions
+            WHERE hex=? AND sessions>0 AND last_seen IS NOT NULL AND ?<last_seen+1800)""",
+        ((timestamp, code, code, timestamp) for code in codes))
     db.executemany("""INSERT INTO collection_sessions VALUES (?,?,1,?)
         ON CONFLICT(hex) DO UPDATE SET
           sessions=CASE WHEN sessions=0 OR last_seen IS NULL OR excluded.last_seen>=last_seen+1800
@@ -137,7 +148,7 @@ def award_range(db, origin, distance, timestamp):
     award(db,"range",f"{key}:{int(distance)}",timestamp)
 
 
-IDENTITY = """SELECT c.hex,c.first,c.last,s.sessions,s.night,
+IDENTITY = """SELECT c.hex,c.first,c.last,coalesce(s.sessions,0) sessions,coalesce(s.night,0) night,
     COALESCE(NULLIF(i.registration,''),c.registration,'') registration,
     COALESCE(NULLIF(i.type,''),c.type,'') type,
     COALESCE(NULLIF(i.model,''),c.model,'') model,
@@ -147,7 +158,7 @@ IDENTITY = """SELECT c.hex,c.first,c.last,s.sessions,s.night,
        FROM daily d WHERE hex=c.hex ORDER BY day DESC LIMIT 1
     ),'') airline,
     max(COALESCE(c.military,0),COALESCE(i.military,0)) military
-    FROM aircraft_catalog c JOIN collection_sessions s USING(hex)
+    FROM aircraft_catalog c LEFT JOIN collection_sessions s USING(hex)
     LEFT JOIN aircraft_identity i USING(hex)"""
 
 
@@ -187,19 +198,31 @@ def unlock(db, now, spec=None, counts=None):
     counts = counts or stats(db)
     peak = db.execute("SELECT max(peak) FROM collection_range").fetchone()[0] or 0
     values = {**counts,"century":counts.get("airframe",0),"thousand":counts.get("airframe",0),"distant":int(peak>=spec["far_km"])}
+    values.update(achievements(db,counts))
     db.executemany("INSERT OR IGNORE INTO collection_badges VALUES (?,?)",
                    ((badge,now) for badge,goal,_ in BADGES if values.get(badge,0)>=goal))
 
 
+def achievements(db,counts):
+    models={r[0] for r in db.execute("SELECT achievement FROM collection_awards WHERE kind='model'")}
+    days=db.execute("SELECT count(DISTINCT day) FROM daily").fetchone()[0]
+    return {**{key:counts.get(key,0) for key in ("airframe","model","airline")},
+            "active":days,"a380":int("A388" in models),"an124":int("A124" in models),
+            "b747":int(any(code.startswith("B74") for code in models))}
+
+
 def profile(db):
     counts = stats(db)
+    progress = achievements(db,counts)
     points = db.execute("SELECT coalesce(sum(points),0) FROM collection_awards").fetchone()[0]
     rewards = {r[0]:r[1] for r in db.execute("SELECT badge,earned FROM collection_badges")}
     totals = db.execute("SELECT count(*) airframes,coalesce(sum(sessions),0) sessions FROM collection_sessions").fetchone()
     pending = db.execute("SELECT count(*) FROM collection_pending").fetchone()[0]
     return {"xp":points,"level":points//250+1,"next":(points//250+1)*250,
             "counts":counts,"airframes":totals["airframes"],"sessions":totals["sessions"],
-            "badges":[{"id":key,"name":label,"goal":goal,"earned":rewards.get(key)} for key,goal,label in BADGES],
+            "badges":[{"id":key,"name":label,"goal":goal,"earned":rewards.get(key),
+                       "progress":min(goal,progress.get(key.split("-")[0],int(key in rewards)*goal))}
+                      for key,goal,label in BADGES],
             "pending":pending,"rules":rules(db),"points":XP}
 
 
@@ -210,34 +233,48 @@ def country(registration):
     return next((name for prefixes,name in PREFIX_COUNTRIES if reg.startswith(prefixes)), "Nieustalony")
 
 
-def ranking(db, now, timezone):
-    cached = db.execute("SELECT updated,value FROM collection_reports WHERE name='ranking'").fetchone()
+def ranking(db, now, timezone, period="all", metric="sessions"):
+    if period not in ("all","7d","30d") or metric not in ("sessions","days","airframes"):
+        raise ValueError("Invalid collection ranking")
+    key_cache=f"ranking:{period}:{metric}"
+    cached = db.execute("SELECT updated,value FROM collection_reports WHERE name=?",(key_cache,)).fetchone()
     if cached and now-cached[0]<90:
         return json.loads(cached[1])
     today = datetime.fromtimestamp(now,timezone).date()
     week = today - timedelta(days=today.weekday())
     earliest = today-timedelta(days=29)
     db.create_function("registration_country",1,country,deterministic=True)
-    db.execute("""CREATE TEMP TABLE ranking_aircraft AS WITH items AS ("""+IDENTITY+"""
-        WHERE c.first IS NOT NULL), days AS (SELECT hex,count(*) observed_days FROM daily GROUP BY hex)
-        SELECT items.*,coalesce(days.observed_days,0) observed_days FROM items LEFT JOIN days USING(hex)
-    """)
+    since=today-timedelta(days=6 if period=="7d" else 29)
+    if period=="all":
+        db.execute("""CREATE TEMP TABLE ranking_aircraft AS WITH items AS ("""+IDENTITY+"""
+            WHERE c.first IS NOT NULL AND c.hex!='000000'), days AS (SELECT hex,count(*) observed_days FROM daily GROUP BY hex)
+            SELECT items.*,coalesce(days.observed_days,0) observed_days FROM items LEFT JOIN days USING(hex)
+        """)
+    else:
+        db.execute("""CREATE TEMP TABLE ranking_aircraft AS WITH items AS ("""+IDENTITY+"""
+            WHERE c.first IS NOT NULL AND c.hex!='000000'), days AS (SELECT hex,count(*) observed_days FROM daily WHERE day>=? GROUP BY hex),
+            visits AS (SELECT hex,count(*) observed_sessions FROM collection_session_events WHERE started>=? GROUP BY hex)
+            SELECT items.hex,items.registration,items.model,items.type,items.airline,items.first,items.last,
+                days.observed_days,coalesce(visits.observed_sessions,0) sessions
+            FROM items JOIN days USING(hex) LEFT JOIN visits USING(hex)
+        """,(since.isoformat(),datetime.combine(since,datetime.min.time(),timezone).timestamp()))
     # One row per aircraft; days summed for groups are aircraft-days.
     groups = {}
     for key, expression in {"airlines":"airline","models":"type","countries":"registration_country(registration)"}.items():
         groups[key] = [dict(row) for row in db.execute(f"""
             SELECT {expression} label,count(*) airframes,sum(observed_days) days,sum(sessions) sessions
-            FROM ranking_aircraft WHERE {expression}!='' GROUP BY label ORDER BY sessions DESC,airframes DESC,label LIMIT 15""")]
-    groups["aircraft"] = [dict(row) for row in db.execute("""
+            FROM ranking_aircraft WHERE {expression}!='' GROUP BY label ORDER BY {metric} DESC,airframes DESC,label LIMIT 15""")]
+    individual_order="sessions" if metric=="sessions" else "observed_days"
+    groups["aircraft"] = [dict(row) for row in db.execute(f"""
         SELECT hex,registration,model,type,sessions,observed_days days
-        FROM ranking_aircraft ORDER BY sessions DESC,observed_days DESC,last DESC LIMIT 15""")]
+        FROM ranking_aircraft ORDER BY {individual_order} DESC,observed_days DESC,last DESC LIMIT 15""")]
     groups["rare"] = [dict(row) for row in db.execute("""
         SELECT hex,registration,model,type,sessions,observed_days days FROM ranking_aircraft
         WHERE type IN (SELECT achievement FROM collection_awards WHERE kind='rare')
         ORDER BY sessions,observed_days,first,hex LIMIT 15""")]
     def new(since):
         return [dict(row) for row in db.execute(IDENTITY+"""
-            WHERE c.first>=? ORDER BY c.first DESC,c.hex LIMIT 20""",
+            WHERE c.first>=? AND c.hex!='000000' ORDER BY c.first DESC,c.hex LIMIT 20""",
             (datetime.combine(since,datetime.min.time(),timezone).timestamp(),))]
     groups["today"], groups["week"] = new(today), new(week)
     chart = {}
@@ -248,7 +285,7 @@ def ranking(db, now, timezone):
     groups["timeline"] = [{"day":key,"aircraft":chart.get(key,0)} for key in
                           ((earliest+timedelta(days=i)).isoformat() for i in range(30))]
     db.execute("DROP TABLE ranking_aircraft")
-    db.execute("INSERT OR REPLACE INTO collection_reports VALUES ('ranking',?,?)",
-               (now,json.dumps(groups,allow_nan=False)))
+    db.execute("INSERT OR REPLACE INTO collection_reports VALUES (?,?,?)",
+               (key_cache,now,json.dumps(groups,allow_nan=False)))
     return groups
 

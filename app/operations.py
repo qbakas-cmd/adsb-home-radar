@@ -11,6 +11,9 @@ def record_schema(db):
     db.execute("""CREATE TABLE IF NOT EXISTS observation_summary (
         day TEXT, hex TEXT, callsign TEXT, distance_km REAL, slow_kt REAL, hour INTEGER,
         heading TEXT, airline TEXT, route TEXT, PRIMARY KEY(day,hex)) WITHOUT ROWID""")
+    db.execute("""CREATE TABLE IF NOT EXISTS range_record (
+        day TEXT, observed REAL, hex TEXT, callsign TEXT, distance_km REAL NOT NULL,
+        PRIMARY KEY(day,observed)) WITHOUT ROWID""")
 
 
 def save_summary(db, rows):
@@ -150,6 +153,12 @@ def observe(db, aircraft, now, day, hour):
     upsert_catalog(db, entries)
     save_summary(db, summary)
     save_coverage(db, ((origin["lat"], origin["lon"], *key, km) for key, km in cells.items()))
+    if summary:
+        winner=max(summary,key=lambda row:row[3])
+        previous=db.execute("SELECT max(distance_km) FROM range_record WHERE day=?",(day,)).fetchone()[0]
+        if previous is None or winner[3]>=previous+.1:
+            db.execute("INSERT OR IGNORE INTO range_record VALUES (?,?,?,?,?)",
+                       (day,now,winner[1],winner[2],winner[3]))
 
 
 def import_frame(db, payload):
