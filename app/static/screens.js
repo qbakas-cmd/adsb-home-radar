@@ -2,6 +2,7 @@ import {el,button,section,link,table,control,select,value,date,get,post,chart,st
 import {scope,targets,geometry,altitude,color,svg,map,reception,sky,planePath,approach} from "./plots.js";
 import {voices,preview,demo,reconcileQuiet} from "./audio-alerts.js";
 import {radarCard} from "./visual-views.js";
+import {radarTelemetry} from "./presentation.js";
 export {spot,records} from "./visual-views.js";
 export {heatmap} from "./history-map.js";
 const hexPattern=/^[0-9a-f]{6}$/;
@@ -30,7 +31,10 @@ function favoriteButton(root,hex){
 function detail(root,p,code= p.hex){
     el(root,"h2",callsign(p));
     small(root,[code.toUpperCase(),p.t,p.r].filter(Boolean).join(" · "));
-    small(root,[height(p),speed(p),distance(p)].join("  /  "));
+    const telemetry=el(root,"div",undefined,"flight-metrics");
+    for(const [label,datum] of [["Wysokość",height(p)],["Prędkość",speed(p)],["Odległość",distance(p)]]){
+        const cell=el(telemetry,"div");el(cell,"small",label);el(cell,"strong",datum);
+    }
     const model=el(root,"small",p.desc||"");
     const cached=state.metadata.get(code);
     if(cached?.model)model.textContent=cached.model;
@@ -44,9 +48,12 @@ function detail(root,p,code= p.hex){
 }
 export function radar(root,signal){
     const layout=el(root,"div",undefined,"radar-layout");
+    const telemetry=radarTelemetry(layout,signal);
     const stage=el(layout,"section",undefined,"panel stage");
     const top=el(stage,"div",undefined,"panel-head");
-    el(top,"h2","Sytuacja powietrzna");
+    const head=el(top,"div",undefined,"scope-heading");
+    el(head,"h2","Sytuacja powietrzna");
+    el(head,"small","Pozycje i ślady ADS-B");
     const controls=el(top,"div",undefined,"controls");
     select(controls,"Skala",[[20,"20 km"],[50,"50 km"],[100,"100 km"],[200,"200 km"],[400,"400 km"]],
         settings.range,n=>{set("range",Number(n));drawScope();update();});
@@ -65,7 +72,7 @@ export function radar(root,signal){
     let display;
     const drawScope=()=>display=scope(plot,state.site,settings.range,settings.rotation,settings.cities);
     function choose(hex) {
-        state.selected=hex;
+        state.selected=hex;state.autoSelected="";state.autoNext=Date.now()+45000;
         const plotBounds=plot.getBoundingClientRect();
         if(innerWidth<=650&&(plotBounds.top<0||plotBounds.bottom>innerHeight))plot.scrollIntoView({block:"center"});
         update();
@@ -74,6 +81,7 @@ export function radar(root,signal){
         demoMark.hidden=!state.demoPlane;
         const visible=(state.demoPlane?[...state.aircraft,state.demoPlane]:state.aircraft).map(p=>({p,km:geometry(state.site,p).km}))
             .filter(x=>x.km<=settings.range).sort((a,b)=>a.km-b.km);
+        telemetry(visible.filter(({p})=>!p.demo));
         const shown=visible.slice(0,200).map(({p})=>p);
         targets(display,shown,state.demoPlane?new Map([...state.trails,[state.demoPlane.hex,state.demoTrail]]):state.trails,state.selected,settings.rotation,settings.range,choose);
         title.textContent="Ruch w zasięgu · "+visible.length;
@@ -93,6 +101,7 @@ export function radar(root,signal){
         if(!shown.length)small(list,"Brak aktualnych pozycji w tej skali.");
         list.scrollTop=scroll;if(focus)buttons.get(focus)?.focus({preventScroll:true});
         const plane=shown.find(p=>p.hex===state.selected);
+        stage.classList.toggle("spotlight",Boolean(plane&&state.kiosk&&state.autoSelected===plane.hex));
         floating(plane);
         if(!card.contains(document.activeElement)||card.dataset.hex!==state.selected){
             card.replaceChildren();card.dataset.hex=state.selected;
@@ -266,6 +275,7 @@ export function options(root,signal){
     number(style,"Początek trybu nocnego","nightFrom",0,23);
     number(style,"Koniec trybu nocnego","nightTo",0,23);
     number(style,"Wygaszacz po minutach (0 wyłącza)","idle",0,120);
+    toggle(style,"Automatyczny wybór ciekawych samolotów w kiosku","kioskSpotlight");
     const audio=section(grid,"Powiadomienia i dźwięk");
     number(audio,"Głośność %","volume",0,100,"range");
     toggle(audio,"Wycisz komunikaty","quiet");

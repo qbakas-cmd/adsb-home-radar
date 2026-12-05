@@ -110,6 +110,9 @@ function details(root,row,signal){
 }
 
 export function spot(root,signal){
+    const collector=el(root,"div",undefined,"controls collection-links");
+    const profileLink=el(collector,"a","Profil kolekcjonera","button");profileLink.href="#profile";
+    const rankLink=el(collector,"a","Rankingi kolekcji","button");rankLink.href="#ranking";
     const tools=el(root,"div",undefined,"panel visual-filters");
     const first=el(tools,"div",undefined,"controls");
     const second=el(tools,"div",undefined,"controls");

@@ -1,0 +1,254 @@
+"""Central collection progress and bounded ranking reports."""
+import json
+import math
+import re
+import time
+from datetime import datetime, timedelta
+
+from operations import site
+
+XP = {"airframe": 10, "model": 25, "airline": 30, "helicopter": 40,
+      "military": 50, "rare": 100, "range": 50}
+DEFAULT_RULES = {"rare_models": ["A388", "B748", "BLCF", "A337", "A3ST", "AN22", "A124", "C5M"],
+                 "far_km": 250}
+HELICOPTER = re.compile(r"^(?:EC\d|H\d|R22|R44|R66|B0[67]|B4[27]|S7[06]|S92|AW|A109|A139|AS3|MI[0-9])")
+PREFIX_COUNTRIES = (
+    (("SP-", "SN-"), "Polska"), (("D-",), "Niemcy"), (("OK-",), "Czechy"),
+    (("OM-",), "Słowacja"), (("HA-",), "Węgry"), (("OE-",), "Austria"),
+    (("HB-",), "Szwajcaria"), (("G-",), "Wielka Brytania"), (("EI-", "EJ-"), "Irlandia"),
+    (("F-",), "Francja"), (("PH-",), "Niderlandy"), (("OO-",), "Belgia"),
+    (("LX-",), "Luksemburg"), (("I-",), "Włochy"), (("EC-",), "Hiszpania"),
+    (("CS-",), "Portugalia"), (("SE-",), "Szwecja"), (("OH-",), "Finlandia"),
+    (("LN-",), "Norwegia"), (("OY-",), "Dania"), (("TF-",), "Islandia"),
+    (("YR-",), "Rumunia"), (("LZ-",), "Bułgaria"), (("SX-",), "Grecja"),
+    (("TC-",), "Turcja"), (("UR-",), "Ukraina"), (("RA-",), "Rosja"),
+    (("C-",), "Kanada"), (("VH-",), "Australia"), (("ZK-",), "Nowa Zelandia"),
+    (("JA",), "Japonia"), (("HL",), "Korea Południowa"), (("B-",), "Chiny / Tajwan"),
+    (("HS-",), "Tajlandia"), (("9V-",), "Singapur"), (("A6-",), "ZEA"),
+    (("A7-",), "Katar"), (("4X-",), "Izrael"), (("ET-",), "Etiopia"),
+    (("ZS-",), "RPA"), (("PR-", "PT-", "PP-", "PS-"), "Brazylia"),
+    (("XA-", "XB-", "XC-"), "Meksyk"), (("LV-",), "Argentyna"),
+)
+BADGES = (
+    ("century", 100, "Pierwsza setka"), ("thousand", 1000, "1000 egzemplarzy"),
+    ("military", 1, "Military Hunter"), ("night", 1, "Nocny łowca"),
+    ("helicopter", 1, "Wirnikowiec"), ("rare", 1, "Rzadki okaz"), ("distant", 1, "Daleki kontakt"),
+)
+
+
+def init(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS collection_sessions (
+        hex TEXT PRIMARY KEY, last_seen REAL, sessions INTEGER NOT NULL,
+        night INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID""")
+    db.execute("""CREATE TABLE IF NOT EXISTS collection_awards (
+        kind TEXT, achievement TEXT, points INTEGER NOT NULL, earned REAL NOT NULL, hex TEXT,
+        PRIMARY KEY(kind,achievement)) WITHOUT ROWID""")
+    db.execute("""CREATE TABLE IF NOT EXISTS collection_badges (
+        badge TEXT PRIMARY KEY, earned REAL NOT NULL) WITHOUT ROWID""")
+    db.execute("""CREATE TABLE IF NOT EXISTS collection_pending (
+        hex TEXT PRIMARY KEY) WITHOUT ROWID""")
+    db.execute("""CREATE TABLE IF NOT EXISTS collection_config (
+        name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID""")
+    db.execute("""CREATE TABLE IF NOT EXISTS collection_reports (
+        name TEXT PRIMARY KEY, updated REAL NOT NULL, value TEXT NOT NULL) WITHOUT ROWID""")
+    db.execute("""CREATE TABLE IF NOT EXISTS collection_range (
+        site TEXT PRIMARY KEY, peak REAL NOT NULL) WITHOUT ROWID""")
+    migrated = db.execute("INSERT OR IGNORE INTO visual_migrations VALUES ('collection-092')").rowcount
+    if not migrated:
+        return
+    db.execute("""INSERT OR IGNORE INTO collection_sessions(hex,last_seen,sessions)
+        SELECT hex,last,max(0,visits) FROM aircraft_catalog WHERE first IS NOT NULL AND hex!='000000'""")
+    db.execute("""UPDATE collection_sessions SET night=1 WHERE hex IN (
+        SELECT hex FROM observation_summary WHERE hour>=22 OR hour<6)""")
+    db.execute("""INSERT OR IGNORE INTO collection_pending SELECT hex FROM collection_sessions""")
+    for lat, lon, km in db.execute("SELECT lat,lon,max(km) FROM reception GROUP BY lat,lon").fetchall():
+        award_range(db, {"lat": lat, "lon": lon}, km, datetime.now().timestamp())
+
+
+def rules(db):
+    row = db.execute("SELECT value FROM collection_config WHERE name='rules'").fetchone()
+    return json.loads(row[0]) if row else DEFAULT_RULES.copy()
+
+
+def save_rules(db, data):
+    models, far_km = data.get("rare_models"), data.get("far_km")
+    if not isinstance(models, list) or len(models)>120 or any(not isinstance(m,str) or not re.fullmatch(r"[A-Z0-9]{2,6}",m) for m in models):
+        raise ValueError("Invalid rarity rules")
+    if type(far_km) is not int or not 1<=far_km<=2000:
+        raise ValueError("Invalid distance")
+    spec = {"rare_models": sorted(set(models)), "far_km": far_km}
+    db.execute("INSERT OR REPLACE INTO collection_config VALUES ('rules',?)", (json.dumps(spec),))
+    db.execute("INSERT OR IGNORE INTO collection_pending SELECT hex FROM collection_sessions")
+    db.execute("DELETE FROM collection_reports")
+    unlock(db,time.time(),spec)
+    return spec
+
+
+def queue(db, codes):
+    db.executemany("INSERT OR IGNORE INTO collection_pending VALUES (?)",
+                   ((code,) for code in codes if code != "000000"))
+
+
+def detect(db, rows, timestamp, hour):
+    codes = {row[1] for row in rows}
+    db.executemany("""INSERT INTO collection_sessions VALUES (?,?,1,?)
+        ON CONFLICT(hex) DO UPDATE SET
+          sessions=CASE WHEN sessions=0 OR last_seen IS NULL OR excluded.last_seen>=last_seen+1800
+                        THEN sessions+1 ELSE sessions END,
+          last_seen=max(COALESCE(last_seen,0),excluded.last_seen),
+          night=max(night,excluded.night)""",
+        ((code,timestamp,int(hour>=22 or hour<6)) for code in codes))
+    queue(db,codes)
+
+
+def award(db, kind, key, earned, code=None):
+    if key:
+        db.execute("INSERT OR IGNORE INTO collection_awards VALUES (?,?,?,?,?)",
+                   (kind,key,XP[kind],earned,code))
+
+
+def import_history(db, now):
+    db.execute("""INSERT OR IGNORE INTO aircraft_catalog
+        SELECT hex,'','','',0,0,min(first),max(last) FROM daily WHERE hex!='000000' GROUP BY hex""")
+    db.execute("INSERT OR IGNORE INTO aircraft_identity(hex) SELECT hex FROM aircraft_catalog")
+    db.execute("""INSERT INTO collection_sessions(hex,last_seen,sessions)
+        SELECT hex,last,max(0,visits) FROM aircraft_catalog WHERE first IS NOT NULL AND hex!='000000'
+        ON CONFLICT(hex) DO UPDATE SET last_seen=max(coalesce(last_seen,0),coalesce(excluded.last_seen,0)),
+                                      sessions=max(sessions,excluded.sessions)""")
+    db.execute("""UPDATE collection_sessions SET night=1 WHERE hex IN (
+        SELECT hex FROM observation_summary WHERE hour>=22 OR hour<6)""")
+    db.execute("INSERT OR IGNORE INTO collection_pending SELECT hex FROM collection_sessions")
+    for lat, lon, km in db.execute("SELECT lat,lon,max(km) FROM reception GROUP BY lat,lon").fetchall():
+        award_range(db,{"lat":lat,"lon":lon},km,now)
+    db.execute("DELETE FROM collection_reports")
+
+
+def receiver_peak(db, origin):
+    return db.execute("SELECT max(km) FROM reception WHERE lat=? AND lon=?",
+                      (origin["lat"],origin["lon"])).fetchone()[0] or 0
+
+
+def award_range(db, origin, distance, timestamp):
+    key = f'{origin["lat"]:.5f},{origin["lon"]:.5f}'
+    previous = db.execute("SELECT peak FROM collection_range WHERE site=?", (key,)).fetchone()
+    if not math.isfinite(distance) or distance < 1 or previous and int(distance)<=int(previous[0]):
+        return
+    db.execute("INSERT OR REPLACE INTO collection_range VALUES (?,?)", (key,distance))
+    award(db,"range",f"{key}:{int(distance)}",timestamp)
+
+
+IDENTITY = """SELECT c.hex,c.first,c.last,s.sessions,s.night,
+    COALESCE(NULLIF(i.registration,''),c.registration,'') registration,
+    COALESCE(NULLIF(i.type,''),c.type,'') type,
+    COALESCE(NULLIF(i.model,''),c.model,'') model,
+    COALESCE(NULLIF(i.airline,''),(
+       SELECT CASE WHEN upper(substr(d.callsign,1,3)) GLOB '[A-Z][A-Z][A-Z]'
+           AND substr(d.callsign,4,1) GLOB '[0-9]' THEN upper(substr(d.callsign,1,3)) ELSE '' END
+       FROM daily d WHERE hex=c.hex ORDER BY day DESC LIMIT 1
+    ),'') airline,
+    max(COALESCE(c.military,0),COALESCE(i.military,0)) military
+    FROM aircraft_catalog c JOIN collection_sessions s USING(hex)
+    LEFT JOIN aircraft_identity i USING(hex)"""
+
+
+def sync(db, now, limit=400):
+    keys = [row[0] for row in db.execute("SELECT hex FROM collection_pending ORDER BY hex LIMIT ?",(limit,))]
+    if not keys:
+        return False
+    spec = rules(db)
+    args = ",".join("?" for _ in keys)
+    for plane in db.execute(IDENTITY+f" WHERE c.hex IN ({args})",keys).fetchall():
+        code, first = plane["hex"], plane["first"] or now
+        model, airline = plane["type"].strip().upper(), plane["airline"].strip().upper()
+        award(db,"airframe",code,first,code)
+        if re.fullmatch(r"[A-Z0-9]{2,6}",model):
+            award(db,"model",model,first,code)
+            if HELICOPTER.match(model):
+                award(db,"helicopter",code,first,code)
+            if model in spec["rare_models"]:
+                award(db,"rare",model,first,code)
+        if re.fullmatch(r"[A-Z]{3}",airline):
+            award(db,"airline",airline,first,code)
+        if plane["military"]:
+            award(db,"military",code,first,code)
+    db.executemany("DELETE FROM collection_pending WHERE hex=?",((key,) for key in keys))
+    unlock(db,now,spec)
+    return True
+
+
+def stats(db):
+    result = {row[0]:row[1] for row in db.execute("SELECT kind,count(*) FROM collection_awards GROUP BY kind")}
+    result["night"] = db.execute("SELECT EXISTS(SELECT 1 FROM collection_sessions WHERE night=1)").fetchone()[0]
+    return result
+
+
+def unlock(db, now, spec=None, counts=None):
+    spec = spec or rules(db)
+    counts = counts or stats(db)
+    peak = db.execute("SELECT max(peak) FROM collection_range").fetchone()[0] or 0
+    values = {**counts,"century":counts.get("airframe",0),"thousand":counts.get("airframe",0),"distant":int(peak>=spec["far_km"])}
+    db.executemany("INSERT OR IGNORE INTO collection_badges VALUES (?,?)",
+                   ((badge,now) for badge,goal,_ in BADGES if values.get(badge,0)>=goal))
+
+
+def profile(db):
+    counts = stats(db)
+    points = db.execute("SELECT coalesce(sum(points),0) FROM collection_awards").fetchone()[0]
+    rewards = {r[0]:r[1] for r in db.execute("SELECT badge,earned FROM collection_badges")}
+    totals = db.execute("SELECT count(*) airframes,coalesce(sum(sessions),0) sessions FROM collection_sessions").fetchone()
+    pending = db.execute("SELECT count(*) FROM collection_pending").fetchone()[0]
+    return {"xp":points,"level":points//250+1,"next":(points//250+1)*250,
+            "counts":counts,"airframes":totals["airframes"],"sessions":totals["sessions"],
+            "badges":[{"id":key,"name":label,"goal":goal,"earned":rewards.get(key)} for key,goal,label in BADGES],
+            "pending":pending,"rules":rules(db),"points":XP}
+
+
+def country(registration):
+    reg = registration.strip().upper()
+    if re.fullmatch(r"N[0-9][0-9A-Z]{0,4}",reg):
+        return "Stany Zjednoczone"
+    return next((name for prefixes,name in PREFIX_COUNTRIES if reg.startswith(prefixes)), "Nieustalony")
+
+
+def ranking(db, now, timezone):
+    cached = db.execute("SELECT updated,value FROM collection_reports WHERE name='ranking'").fetchone()
+    if cached and now-cached[0]<90:
+        return json.loads(cached[1])
+    today = datetime.fromtimestamp(now,timezone).date()
+    week = today - timedelta(days=today.weekday())
+    earliest = today-timedelta(days=29)
+    db.create_function("registration_country",1,country,deterministic=True)
+    db.execute("""CREATE TEMP TABLE ranking_aircraft AS WITH items AS ("""+IDENTITY+"""
+        WHERE c.first IS NOT NULL), days AS (SELECT hex,count(*) observed_days FROM daily GROUP BY hex)
+        SELECT items.*,coalesce(days.observed_days,0) observed_days FROM items LEFT JOIN days USING(hex)
+    """)
+    # One row per aircraft; days summed for groups are aircraft-days.
+    groups = {}
+    for key, expression in {"airlines":"airline","models":"type","countries":"registration_country(registration)"}.items():
+        groups[key] = [dict(row) for row in db.execute(f"""
+            SELECT {expression} label,count(*) airframes,sum(observed_days) days,sum(sessions) sessions
+            FROM ranking_aircraft WHERE {expression}!='' GROUP BY label ORDER BY sessions DESC,airframes DESC,label LIMIT 15""")]
+    groups["aircraft"] = [dict(row) for row in db.execute("""
+        SELECT hex,registration,model,type,sessions,observed_days days
+        FROM ranking_aircraft ORDER BY sessions DESC,observed_days DESC,last DESC LIMIT 15""")]
+    groups["rare"] = [dict(row) for row in db.execute("""
+        SELECT hex,registration,model,type,sessions,observed_days days FROM ranking_aircraft
+        WHERE type IN (SELECT achievement FROM collection_awards WHERE kind='rare')
+        ORDER BY sessions,observed_days,first,hex LIMIT 15""")]
+    def new(since):
+        return [dict(row) for row in db.execute(IDENTITY+"""
+            WHERE c.first>=? ORDER BY c.first DESC,c.hex LIMIT 20""",
+            (datetime.combine(since,datetime.min.time(),timezone).timestamp(),))]
+    groups["today"], groups["week"] = new(today), new(week)
+    chart = {}
+    for row in db.execute("SELECT first FROM aircraft_catalog WHERE first>=? AND hex!='000000'",
+                          (datetime.combine(earliest,datetime.min.time(),timezone).timestamp(),)):
+        key = datetime.fromtimestamp(row[0],timezone).date().isoformat()
+        chart[key] = chart.get(key,0)+1
+    groups["timeline"] = [{"day":key,"aircraft":chart.get(key,0)} for key in
+                          ((earliest+timedelta(days=i)).isoformat() for i in range(30))]
+    db.execute("DROP TABLE ranking_aircraft")
+    db.execute("INSERT OR REPLACE INTO collection_reports VALUES ('ranking',?,?)",
+               (now,json.dumps(groups,allow_nan=False)))
+    return groups
+

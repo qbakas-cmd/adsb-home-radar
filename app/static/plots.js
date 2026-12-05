@@ -111,7 +111,14 @@ export function targets(scope, aircraft, trails, active, rotation, range, select
         if(km>range)continue;
         const tint=color(plane);
         const track=(trails.get(plane.hex)||[]).map(position).filter(p=>p[2]<=range);
-        if(track.length>1)svg(layer,"polyline",{points:track.map(([a,b])=>a+","+b).join(" "),fill:"none",stroke:tint,opacity:.43});
+        if(track.length>1){
+            const trace=points=>points.map(([a,b])=>a.toFixed(1)+","+b.toFixed(1)).join(" ");
+            const selected=active===plane.hex;
+            svg(layer,"polyline",{points:trace(track),fill:"none",stroke:tint,opacity:selected?.48:.23,
+                "stroke-width":selected?1.5:1,"stroke-dasharray":"2 3","stroke-linecap":"round"});
+            svg(layer,"polyline",{points:trace(track.slice(-5)),fill:"none",stroke:tint,opacity:selected?.92:.65,
+                "stroke-width":selected?2:1.2,"stroke-linecap":"round","stroke-linejoin":"round"});
+        }
         const marker=svg(layer,"g",{transform:"translate("+x+" "+y+")",role:"button",tabindex:0,"data-aircraft":plane.hex,"aria-label":plane.flight||plane.hex,style:"cursor:pointer"});
         svg(marker,"circle",{r:active===plane.hex?15:11,fill:"var(--radar)",stroke:active===plane.hex?tint:"transparent"});
         svg(marker,"path",{d:planePath,transform:"rotate("+((Number(plane.track)||0)-rotation)+") scale(.68)",fill:tint});

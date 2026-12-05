@@ -1,6 +1,27 @@
-# ADS-B Home Radar · Beta 0.9.1 Visual Experience
+# ADS-B Home Radar · Beta 0.9.2 Radar & Spotter Experience
 
-## Zakres i weryfikacja wydania
+## Wydanie 0.9.2
+
+- Pełny ekran zachowuje dostęp do modułów. Przycisk **Menu** rozwija szynę skrótów z pełnymi nazwami. Tryb **Kiosk** uruchamia uproszczony radar i ma osobne wyjście przyciskiem lub klawiszem Esc. Ustawienia wyglądu pozwalają wyłączyć automatyczny wybór ciekawych maszyn w kiosku.
+- Radar pokazuje ruch w skali, rekordy dnia i stan odbiornika obok pola obserwacji. Panel parametrów, zdjęcia egzemplarzy oraz logo przewoźników zachowują obsługę z 0.9.1.
+- Profil kolekcjonera pokazuje XP, poziomy co 250 XP, postęp i siedem odznak. Punkty to 10 za egzemplarz, 25 za typ ICAO, 30 za kod przewoźnika, 40 za śmigłowiec, 50 za wojskowy egzemplarz, 100 za rzadki typ i 50 za nowy rekord zasięgu. Osiągnięcie ma unikalny klucz. Zasięg otrzymuje punktację przy poprawie pełnego kilometra dla danej lokalizacji.
+- Rzadkie modele są definiowane listą kodów ICAO w profilu. Próg odznaki **Daleki kontakt** jest konfigurowalny w kilometrach. **Nocny łowca** wykorzystuje godziny od 22:00 do 06:00 w strefie kolektora. Kolejka aktualizuje osiągnięcia po rozpoznaniu starszej maszyny. Zmiana reguł zachowuje już przyznane nagrody.
+- Rankingi oddzielają unikalne egzemplarze, samoloto-dni i sesje. Sesja zaczyna się po co najmniej 30 minutach przerwy w odbiorze egzemplarza. Migracja wykorzystuje licznik sesji zachowany przez poprzednie wersje. Dla archiwum zawierającego wyłącznie dni obserwacji pozostawia liczbę sesji równą zero do zebrania nowych danych. Starsze rankingi grupują sesje według dostępnego kodu przewoźnika egzemplarza. Kraj wynika z dostępnego prefiksu rejestracji. Początek tygodnia przypada w poniedziałek.
+- Osiągnięcia, odznaki, sesje i krótkotrwała migawka rankingów są zapisywane w tym samym SQLite. Wypełnienie profilu z dużej historii odbywa się partiami. Przelot DEMO pozostaje symulacją przeglądarkową i nie zasila kolekcji.
+
+### Uprawnienia kontenera
+
+Dockerfile normalizuje odczyt plików i możliwość przejścia przez katalogi pod `/app` przed przełączeniem na UID/GID 10001. Każda budowa próbuje zaimportować aplikację poleceniem wykonywanym po przełączeniu użytkownika.
+
+Test `sh app/test_strict_docker.sh` tworzy kontekst z `umask 077`, wymusza pliki 0600 oraz katalogi 0700, buduje obraz i sprawdza start HTTP oraz UID. Uruchamia wyłącznie izolowany kontener testowy, bez wolumenu i sieci instalacji.
+
+### Weryfikacja funkcjonalna 0.9.2
+
+- 13 testów Pythona obejmuje zachowanie bazy, import, podwójne przeliczenie XP, późniejsze metadane, granicę sesji, wykluczenie DEMO, rekordy zasięgu i dane rankingowe.
+- Chrome: nowy radar i karta, pełny ekran z menu, przejście do ustawień, niezależny kiosk, automatyczny wybór włączony i wyłączony, profil, rankingi, mobilny radar oraz profil. Odtworzenie 9 syntetycznych MP3 i aktywacja PWA na localhost.
+- Zrzuty przedstawiają symulowany ruch i testową kolekcję. Zdjęcia w scenariuszu zastąpił podpisany obraz testowy. Prywatne nagrania i produkcyjny wolumen nie były używane.
+
+## Zmiany wizualne z 0.9.1
 
 - **Radar Live** pokazuje zdjęcie wybranego egzemplarza, dane identyfikacyjne i znak przewoźnika. Pływająca karta dobiera położenie względem znacznika, a panel parametrów pozostaje dostępny.
 - **PlaneSpotter** ma galerię i tabelę, filtry oraz strony po 20 egzemplarzy. Wątek serwera uzupełnia lokalne metadane także przy zamkniętej przeglądarce. Ma jedno zadanie na raz i naprzemiennie obsługuje bieżący ruch oraz zaległą kolekcję.

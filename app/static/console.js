@@ -2,10 +2,14 @@ import {$,el,get,state,settings,applyTheme} from "./ui.js";
 import {svg,geometry,destination} from "./plots.js";
 import {observeAlerts,feedTransition,unlock,reconcileQuiet,demo} from "./audio-alerts.js";
 import * as screens from "./screens.js";
+import {profile,ranking} from "./collector-views.js";
+import {presentation,kioskSelection} from "./presentation.js";
 
 const paths={
     radar:["Radar Live","Sytuacja taktyczna odbiornika","M12 12 20 4 M3 12a9 9 0 1 0 9-9 M7 12a5 5 0 1 0 5-5"],
     dashboard:["Dashboard","Historia ruchu i stan stacji","M3 3h7v7H3z M14 3h7v12h-7z M3 14h7v7H3z M14 19h7"],
+    profile:["Profil kolekcjonera","Punkty XP, postęp i zdobyte odznaki","M12 3 19 6v7a7 7 0 0 1-7 8 7 7 0 0 1-7-8V6z M9 12l2 2 4-4"],
+    ranking:["Rankingi kolekcji","Najczęściej obserwowane maszyny i postęp w czasie","M4 20v-6h4v6 M10 20V4h4v16 M16 20V9h4v11 M3 21h18"],
     spot:["PlaneSpotter","Katalog zaobserwowanych egzemplarzy","M2 5h20v14H2z M8 10a2 2 0 1 0 0 .1 M3 16l5-3 4 3 4-5 5 5"],
     replay:["Flight Replay","Odtwarzanie zapisanych pozycji","M4 10a8 8 0 1 1 1 7 M4 4v6h6 M12 8v5l3 2"],
     heatmap:["Heatmap","Rozkład przestrzenny ruchu","M3 3h18v18H3z M8 8h.1 M16 8h.1 M12 12h.1 M8 16h.1 M16 16h.1"],
@@ -15,7 +19,7 @@ const paths={
     health:["Diagnostyka","Odbiornik, dane, MQTT i symulacja alertów","M2 12h5l3-7 4 14 3-7h5"],
     settings:["Ustawienia","Odbiornik, prezentacja i prywatne nagrania","M4 7h16M4 17h16 M8 4v6m8 4v6"]
 };
-const routes={radar:screens.radar,dashboard:screens.dashboard,spot:screens.spot,replay:screens.replay,
+const routes={radar:screens.radar,dashboard:screens.dashboard,spot:screens.spot,profile,ranking,replay:screens.replay,
     heatmap:screens.heatmap,antenna:screens.antenna,sky:screens.skyview,records:screens.records,
     health:screens.diagnostics,settings:screens.options};
 const nav=$("navigation");
@@ -30,7 +34,7 @@ let view=null,controller=null,polling=false;
 async function open(){
     let next=location.hash.slice(1);
     if(!Object.hasOwn(routes,next))next="radar";
-    if(document.body.classList.contains("kiosk")&&next!=="radar")exitKiosk();
+    if(document.body.classList.contains("kiosk")&&next!=="radar")stopKiosk();
     const [label,subtitle]=paths[next];
     view=next;
     controller?.abort();controller=new AbortController();
@@ -53,6 +57,7 @@ async function open(){
     }
 }
 function status(healthy){
+    state.connected=healthy;
     $("status-dot").classList.toggle("online",healthy);
     $("status").textContent=healthy?"Odbiornik online":"Brak aktualnego sygnału";
 }
@@ -92,6 +97,7 @@ async function poll(){
     }catch{
         status(false);feedTransition(false);state.aircraft=[];
     }finally{polling=false;}
+    kioskSelection();
     state.refresh?.();
 }
 let demoTimer=0;
@@ -129,17 +135,9 @@ function wake(){
     active=Date.now();$("saver").hidden=true;
 }
 $("wake").onclick=wake;
-function exitKiosk(){
-    document.body.classList.remove("kiosk");
-    if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
-}
-$("kiosk").onclick=()=>{
-    document.body.classList.add("kiosk");location.hash="radar";
-    document.documentElement.requestFullscreen?.().catch(()=>{});
-};
-document.addEventListener("fullscreenchange",()=>{if(!document.fullscreenElement)document.body.classList.remove("kiosk");});
+const stopKiosk=presentation();
 document.addEventListener("keydown",event=>{
-    if(event.key==="Escape"){wake();exitKiosk();}
+    if(event.key==="Escape")wake();
     active=Date.now();
 });
 document.addEventListener("pointermove",()=>active=Date.now(),{passive:true});
@@ -157,9 +155,10 @@ function clockTick(){
 clockTick();
 setInterval(clockTick,1000);
 applyTheme();
-const [site,favorites]=await Promise.allSettled(["/api/site","/api/favorites"].map(path=>get(path,AbortSignal.timeout(3800))));
+const [site,favorites,rules]=await Promise.allSettled(["/api/site","/api/favorites","/api/collector-rules"].map(path=>get(path,AbortSignal.timeout(3800))));
 if(site.status==="fulfilled")state.site=site.value;
 if(favorites.status==="fulfilled")state.favorites=new Set(favorites.value);
+if(rules.status==="fulfilled")state.rareModels=new Set(rules.value.rare_models);
 addEventListener("hashchange",open);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)void poll();});
 await Promise.all([open(),poll()]);

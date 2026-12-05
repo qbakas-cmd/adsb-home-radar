@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from urllib.request import urlopen
 from contextlib import closing
 import operations
+import collection
 import visual_data
 import metadata
 DB=os.environ.get("RADAR_DB","/data/history.sqlite")
@@ -36,6 +37,7 @@ def init():
         db.execute("CREATE INDEX IF NOT EXISTS positions_hex ON positions(hex,bucket)")
         operations.init(db)
         visual_data.init(db)
+        collection.init(db)
 def number(v):
     return v if type(v) in (int,float) and math.isfinite(v) else None
 def current_feed():
@@ -57,11 +59,11 @@ def ingest(data, now, trim=False):
     day = observed.date().isoformat()
     rows, positions, snapshot = [], [], []
     for aircraft in raw:
-        if not isinstance(aircraft, dict):
+        if not isinstance(aircraft, dict) or aircraft.get("demo") is True:
             continue
         hex_code = str(aircraft.get("hex", "")).lower()
         seen = number(aircraft.get("seen"))
-        if not re.fullmatch("[0-9a-f]{6}", hex_code) or seen is None or not 0 <= seen <= 60:
+        if hex_code == "000000" or not re.fullmatch("[0-9a-f]{6}", hex_code) or seen is None or not 0 <= seen <= 60:
             continue
         alt = number(aircraft.get("alt_baro"))
         callsign = str(aircraft.get("flight") or "").strip()[:16]
@@ -96,6 +98,10 @@ def ingest(data, now, trim=False):
         visual_data.annotate(db, snapshot)
         operations.observe(db, snapshot, now, day, observed.hour)
         visual_data.queue(db, rows)
+        collection.detect(db, rows, now, observed.hour)
+        if snapshot:
+            origin = operations.site(db)
+            collection.award_range(db, origin, collection.receiver_peak(db, origin), now)
         if trim and RETENTION_DAYS:
             db.execute("DELETE FROM positions WHERE bucket IN (SELECT DISTINCT bucket FROM positions WHERE bucket < ? ORDER BY bucket LIMIT 120)", (int(now)-RETENTION_DAYS*86400,))
     live = snapshot
@@ -105,23 +111,25 @@ def ingest(data, now, trim=False):
 
 
 def enrich_catalog():
-    if not metadata.BASE:
-        return
     turn = 0
     while True:
         try:
             now = int(time.time())
             current = [p["hex"] for p in (current_feed() or {}).get("aircraft", [])] if turn % 2 == 0 else []
+            with closing(connect()) as db, db:
+                pending = collection.sync(db, now)
             with closing(connect()) as db:
-                code = visual_data.next_identity(db, current, now)
+                code = visual_data.next_identity(db, current, now) if metadata.BASE else None
             if code:
                 result = metadata.lookup(code)
                 with closing(connect()) as db, db:
                     visual_data.write_identity(db, code, result, now)
+                    if result:
+                        collection.queue(db, (code,))
                 turn += 1
                 time.sleep(.65)
             else:
-                time.sleep(20)
+                time.sleep(.65 if pending else 10)
         except (sqlite3.Error, OSError):
             time.sleep(10)
 

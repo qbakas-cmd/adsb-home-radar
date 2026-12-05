@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import collector
+import collection
 import mqtt
 import operations
 import visual_data
@@ -21,6 +22,7 @@ from metadata import lookup, military_flag
 STATIC = Path(__file__).with_name("static")
 AUDIO = Path(os.environ.get("RADAR_AUDIO_DIR", "/audio"))
 MAP_QUERY = threading.BoundedSemaphore(1)
+RANKING_QUERY = threading.BoundedSemaphore(1)
 MAP_CACHE = OrderedDict()
 
 
@@ -51,7 +53,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         actions = {"/api/site": operations.save_site, "/api/favorites": operations.save_favorite,
-                   "/api/import": operations.import_frame}
+                   "/api/import": operations.import_frame, "/api/collector-rules": collection.save_rules}
         action = actions.get(self.path)
         if action is None:
             self.send_error(404)
@@ -76,6 +78,7 @@ class Handler(BaseHTTPRequestHandler):
                 if action is operations.import_frame:
                     db.execute("INSERT OR IGNORE INTO aircraft_identity(hex) SELECT hex FROM aircraft_catalog")
                     db.execute("INSERT OR IGNORE INTO aircraft_identity(hex) SELECT hex FROM favorites")
+                    collection.import_history(db, time.time())
                 elif action is operations.save_favorite and result["enabled"]:
                     db.execute("INSERT OR IGNORE INTO aircraft_identity(hex) VALUES (?)", (result["hex"],))
         except (ValueError, RecursionError):
@@ -121,7 +124,7 @@ class Handler(BaseHTTPRequestHandler):
                             "application/json", download="adsb-history.json")
             return
         if path=="/health":
-            result={**status, "mqtt": mqtt.state, "version":"0.9.1-beta"}
+            result={**status, "mqtt": mqtt.state, "version":"0.9.2-beta"}
         elif path=="/api/feed":
             result=collector.current_feed()
             if result is None:
@@ -134,6 +137,29 @@ class Handler(BaseHTTPRequestHandler):
             if result is None:
                 self.send_json({"error":"Brak metadanych"}, 404)
                 return
+        elif path == "/api/profile":
+            with closing(connect()) as db:
+                result = collection.profile(db)
+        elif path == "/api/collector-rules":
+            with closing(connect()) as db:
+                result = collection.rules(db)
+        elif path == "/api/collector-ranking":
+            if not RANKING_QUERY.acquire(timeout=3):
+                self.send_json({"error":"Ranking jest przeliczany"},503)
+                return
+            try:
+                with closing(connect()) as db, db:
+                    result = collection.ranking(db,time.time(),collector.TZ)
+            finally:
+                RANKING_QUERY.release()
+        elif path == "/api/radar-summary":
+            with closing(connect()) as db:
+                day = collector.datetime.now(collector.TZ).date().isoformat()
+                result = dict(db.execute("""SELECT count(*) detected, max(max_alt_ft) highest,
+                   max(max_speed_kt) fastest FROM daily WHERE day=?""", (day,)).fetchone())
+                result["closest"] = db.execute("SELECT min(distance_km) FROM observation_summary WHERE day=?",(day,)).fetchone()[0]
+                result["range"] = collection.receiver_peak(db, operations.site(db))
+                result["receiver"] = {**status, "mqtt":mqtt.state}
         elif path == "/api/site":
             with closing(connect()) as db:
                 result = operations.site(db)
