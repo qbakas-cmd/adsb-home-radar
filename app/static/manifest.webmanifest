@@ -1,6 +1,6 @@
 {
-  "name": "ADS-B Command Center",
-  "short_name": "ADS-B Radar",
+  "name": "ADS-B Flight Center",
+  "short_name": "Flight Center",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

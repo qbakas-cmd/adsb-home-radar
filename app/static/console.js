@@ -146,7 +146,7 @@ document.addEventListener("pointermove",()=>active=Date.now(),{passive:true});
 document.addEventListener("pointerdown",()=>active=Date.now(),{passive:true});
 function clockTick(){
     const now=new Date();
-    $("clock").textContent=clock.format(now)+" UTC";
+    $("clock").textContent=settings.timeLocal?now.toLocaleTimeString("pl-PL",{timeStyle:"medium"}):clock.format(now)+" UTC";
     $("command-local-date").textContent=now.toLocaleDateString("pl-PL",{weekday:"short",day:"numeric",month:"long",year:"numeric"});
     $("saver-clock").textContent=localClock.format(now);
     $("saver-date").textContent=localDate.format(now);

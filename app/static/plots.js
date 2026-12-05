@@ -254,10 +254,18 @@ export function sky(root,aircraft,site,heading,fov,light="auto"){
     let backdrop=skyBackdrops.get(root);
     if(!backdrop){backdrop=mountainSky(root);skyBackdrops.set(root,backdrop);}
     const hour=new Date().getHours();
-    const night=light==="night"||(light==="auto"&&(hour<6||hour>=20||document.documentElement.dataset.theme==="night"));
+    const now=new Date(),start=Date.UTC(now.getUTCFullYear(),0,1);
+    const day=(now.getTime()-start)/86400000;
+    const g=2*Math.PI/365*day;
+    const equation=229.18*(.000075+.001868*Math.cos(g)-.032077*Math.sin(g)-.014615*Math.cos(2*g)-.040849*Math.sin(2*g));
+    const decl=.006918-.399912*Math.cos(g)+.070257*Math.sin(g)-.006758*Math.cos(2*g)+.000907*Math.sin(2*g)-.002697*Math.cos(3*g)+.00148*Math.sin(3*g);
+    const angleSun=(now.getUTCHours()*60+now.getUTCMinutes()+equation+4*site.lon)/4-180;
+    const solar=Math.asin(Math.sin(site.lat*rad)*Math.sin(decl)+Math.cos(site.lat*rad)*Math.cos(decl)*Math.cos(angleSun*rad))/rad;
+    const night=light==="night"||light==="auto"&&solar< -6;
+    const dusk=light==="twilight"||light==="auto"&&!night&&solar<1;
     const {stops,sun,moon,stars,clouds,mountains,headings,traffic,terrain}=backdrop;
     terrain.setAttribute("opacity",night?.62:.35);
-    (night?["#0c122a","#162d50","#725268"]:["#1b5283","#49859d","#e3aa78"]).forEach((color,i)=>stops[i].setAttribute("stop-color",color));
+    (night?["#0c122a","#162d50","#725268"]:dusk?["#172541","#6b4c69","#e6a16c"]:["#1b5283","#49859d","#e3aa78"]).forEach((color,i)=>stops[i].setAttribute("stop-color",color));
     (night?["#354461","#263953","#1a2c3b","#11222e"]:["#668b92","#467379","#2b5b59","#224844"]).forEach((color,i)=>mountains[i].setAttribute("fill",color));
     stars.setAttribute("visibility",night?"visible":"hidden");
     moon.setAttribute("visibility",night?"visible":"hidden");

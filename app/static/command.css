@@ -1,4 +1,4 @@
-/* Command Center — shared instrument surfaces and the Radar Live layout. */
+/* Flight Center instrument surfaces and Radar Live layout. */
 :root {
     --mast:clamp(64px,9.1dvh,100px);--rail-command:clamp(148px,10.7vw,207px);
     --bg:#020d16;--rail:#03131d;--surface:#061b28;--surface2:#0a2939;--line:#174858;
@@ -213,6 +213,7 @@ body.kiosk .cc-footer { padding-right:115px }
 }
 
 /* Module-specific instruments */
+.replay-series{width:100%;height:130px}.replay-photo{max-width:205px}.route-line{font-size:clamp(9px,.8vw,14px);margin-bottom:5px}.replay-photo .airframe-photo{max-height:105px}
 [data-view=dashboard] { --module-accent:#5cfff4 }
 [data-view=spot] { --module-accent:#f6cb74 }
 [data-view=profile] { --module-accent:#bbd7ff }
@@ -294,3 +295,11 @@ body.kiosk .cc-footer { padding-right:115px }
 
 .sky-instruments {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid #285264;border-radius:8px;background:linear-gradient(95deg,#103449,#061923);padding:6px 10px;gap:7px}.sky-instruments>div{padding:1px 5px;border-right:1px solid #255161}.sky-instruments>div:last-child{border:0}.sky-instruments span{display:block;color:#a6cedb;font-size:10px}.sky-instruments strong{display:block;color:#ffd198;font:700 clamp(14px,1.4vw,25px) var(--instrument)} [data-view=sky] .plot{height:clamp(260px,52vh,610px)}
 @media(max-width:760px){.sky-instruments{grid-template-columns:1fr 1fr}.sky-instruments>div:nth-child(2){border:0}[data-view=sky] .plot{height:auto;min-height:0}}
+.ranking-podium { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 }
+.ranking-podium .profile-metric { min-width:0;background:linear-gradient(145deg,#103141,#071822);border:1px solid #185063;border-radius:12px;padding:8px }
+.ranking-podium .profile-metric:first-child { border-color:#a47738 }
+.ranking-podium figure { margin:0;width:100% }
+.ranking-podium img { max-width:100% }
+.ranking-podium button { text-align:left;overflow-wrap:anywhere;white-space:normal }
+.catalog-new { color:var(--accent) }
+.collector-badge progress { width:100%;height:.45rem;accent-color:var(--badge-tint) }

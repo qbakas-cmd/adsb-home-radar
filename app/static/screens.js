@@ -1,130 +1,38 @@
 import {el,button,section,link,table,control,select,value,date,get,post,chart,state,settings,set,applyTheme} from "./ui.js";
-import {altitude,svg,map,reception,sky,approach} from "./plots.js";
+import {sky,approach,geometry} from "./plots.js";
 import {voices,preview,demo,reconcileQuiet} from "./audio-alerts.js";
 export {radar} from "./command-center.js";
 export {spot,records} from "./visual-views.js";
 export {heatmap} from "./history-map.js";
-const hexPattern=/^[0-9a-f]{6}$/;
+export {dashboard,replay,antenna} from "./intelligence-views.js";
 const time=new Intl.DateTimeFormat("pl-PL",{timeStyle:"medium"});
 const deploymentNote="Dane lokalne · tar1090";
 const callsign=p=>p.flight||p.callsign||p.hex.toUpperCase();
-const speed=p=>value(p.gs,1.852,"km/h");
-const height=p=>p.alt_baro==="ground"?"Na ziemi":value(altitude(p),1,"m");
 const small=(root,text)=>el(root,"p",text,"muted");
 const fail=(root,text="Nie udało się odczytać danych.")=>el(root,"p",text,"error");
 
-function stat(root,label,amount,note){
-    const tile=el(root,"div",undefined,"panel stat");
-    small(tile,label);el(tile,"b",amount);el(tile,"small",note);
-}
-export async function dashboard(root,signal){
-    const [days,records,health]=await Promise.all(["/api/days","/api/records","/health"].map(p=>get(p,signal)));
-    signal.throwIfAborted();
-    const grid=el(root,"div",undefined,"statgrid");
-    stat(grid,"Odebrane maszyny",health.aircraft??"—","Bieżąca ramka odbiornika");
-    stat(grid,"Z przypisaną pozycją",health.positioned??"—","Ostatnia poprawna próbka");
-    stat(grid,"Wykrycia dzienne",days[0]?.aircraft??0,days[0]?.day||"Brak danych");
-    stat(grid,"Najwyższy przelot",value(records.highest[0]?.max_alt_ft,.3048,"m"),records.highest[0]?.callsign||"Rekord historii");
-    const layout=el(root,"div",undefined,"dashboard-split");
-    const activity=section(layout,"Aktywność · 14 dni");
-    const svgRoot=chart(activity,"0 0 640 220","Wykres dziennych obserwacji","chart");
-    const recent=days.slice(0,14).reverse(), max=Math.max(1,...recent.map(day=>day.aircraft));
-    for(let i=0;i<5;i++){
-        const y=188-i*38;
-        svg(svgRoot,"line",{x1:42,y1:y,x2:632,y2:y,stroke:"var(--line)"});
-        svg(svgRoot,"text",{x:5,y:y+4,fill:"var(--muted)","font-size":11},Math.round(max*i/4));
-    }
-    recent.forEach((day,i)=>{
-        const pitch=584/recent.length, x=45+i*pitch, h=152*day.aircraft/max;
-        svg(svgRoot,"rect",{x,y:188-h,width:Math.max(4,pitch-10),height:h,rx:4,fill:"var(--accent)",opacity:.75});
-        if(recent.length<8||i%2===0)svg(svgRoot,"text",{x,y:208,fill:"var(--muted)","font-size":11},day.day.slice(5));
-    });
-    const panel=section(layout,"Aktualny ruch");
-    table(panel,["Znak","Wysokość","Prędkość"],state.aircraft.slice(0,5).map(p=>[callsign(p),height(p),speed(p),p.hex]).map(row=>row.slice(0,3)));
-    small(panel,"Ostatni zapis · "+date(health.last_success));
-    const controls=el(panel,"div",undefined,"controls");
-    link(controls,"Radar Live","#radar");link(controls,"Rekordy","#records");
-    if(state.alerts.length){
-        const events=section(root,"Ostatni alert w tej sesji");
-        events.parentElement.style.marginTop="12px";
-        table(events,["Czas","Kategoria","Zdarzenie"],state.alerts.slice(0,1).map(a=>[time.format(a.now),voices[a.key],a.label]));
-    }
-}
-export function replay(root,signal){
-    const panel=section(root,"Trajektoria · ostatnie 24 godziny");
-    const controls=el(panel,"div",undefined,"controls");
-    const input=control(controls,"Adres ICAO",{type:"search",value:state.replay});input.maxLength=6;
-    const view=el(panel,"div",undefined,"flow");
-    let job=0, timer=0;
-    signal.addEventListener("abort",()=>clearInterval(timer),{once:true});
-    async function load(){
-        clearInterval(timer);timer=0;
-        const id=++job, h=input.value.trim().toLowerCase();view.replaceChildren();
-        if(!hexPattern.test(h)){fail(view,"Wpisz sześć znaków adresu ICAO.");return;}
-        state.replay=h;
-        try{
-            const points=await get("/api/track?hex="+h,signal);
-            if(signal.aborted||id!==job)return;
-            if(!points.length){small(view,"Brak pozycji w analizowanym oknie.");return;}
-            const root=chart(view,"0 0 840 440","Trasa samolotu na siatce geograficznej");
-            const {x,y}=map(root,points);
-            const d=points.map((p,i)=>(i&&p.bucket-points[i-1].bucket<=90?"L":"M")+x(p)+" "+y(p)).join(" ");
-            svg(root,"path",{d,stroke:"var(--accent)","stroke-width":2.5,fill:"none"});
-            const marker=svg(root,"circle",{r:7,fill:"var(--warning)",stroke:"var(--radar)","stroke-width":2});
-            const row=el(view,"div",undefined,"controls");
-            const slider=control(row,"Czas",{type:"range",min:points[0].bucket,max:points.at(-1).bucket,value:points[0].bucket});
-            const out=el(row,"output",undefined,"mono");
-            function draw(){
-                const t=Number(slider.value),next=points.findIndex(p=>p.bucket>t);
-                const p=points[next<0?points.length-1:Math.max(0,next-1)], q=points[next];
-                const gap=q?q.bucket-p.bucket:0,ratio=gap>0&&gap<=90?(t-p.bucket)/gap:0;
-                marker.setAttribute("cx",x(p)+ratio*(x(q||p)-x(p)));marker.setAttribute("cy",y(p)+ratio*(y(q||p)-y(p)));
-                marker.style.visibility=gap>90&&t>p.bucket?"hidden":"visible";
-                out.textContent=date(t)+" · "+value(p.alt_ft,.3048,"m")+" · "+value(p.speed_kt,1.852,"km/h");
-            }
-            const play=button(row,"Odtwórz",()=>{
-                if(timer){clearInterval(timer);timer=0;play.textContent="Odtwórz";return;}
-                if(slider.value===slider.max)slider.value=slider.min;
-                play.textContent="Pauza";timer=setInterval(()=>{
-                    slider.value=Number(slider.value)+30;draw();if(slider.value===slider.max)play.click();
-                },220);
-            },"primary");
-            play.disabled=points.length<2;slider.oninput=draw;draw();
-        }catch{if(!signal.aborted&&id===job)fail(view);}
-    }
-    button(controls,"Wczytaj trasę",load,"primary");
-    input.onkeydown=e=>{if(e.key==="Enter")void load();};
-    if(state.replay)void load();else small(view,"Wybierz samolot z radaru lub wpisz jego adres ICAO.");
-}
-export async function antenna(root,signal){
-    const rows=await get("/api/coverage",signal);signal.throwIfAborted();
-    const layout=el(root,"div",undefined,"dashboard-split");
-    const panel=section(layout,"Zasięg azymutalny");
-    const graph=chart(panel,"-226 -224 452 448","Zasięg anteny w sektorach pięciostopniowych");
-    const colors=reception(graph,rows);
-    const summary=section(layout,"Maksima według wysokości");
-    const grid=el(summary,"div",undefined,"flow");
-    ["Poniżej 3 km","3–6 km","6–9 km","Od 9 km"].forEach((label,band)=>{
-        const peak=Math.max(0,...rows.filter(r=>r.band===band).map(r=>r.km));
-        const metric=el(grid,"p",label+"  /  "+(peak?peak.toFixed(1)+" km":"brak danych"));
-        metric.style.color=colors[band];
-    });
-    small(summary,"Sektory z historią · "+new Set(rows.map(r=>r.sector)).size+" / 72");
-    small(summary,"Rekordy aktualnej lokalizacji odbiornika są zapisywane podczas pracy kolektora.");
-}
-export function skyview(root){
+export function skyview(root,signal){
     const panel=section(root,"Geometria widoku");
     const tools=el(panel,"div",undefined,"controls");
-    let heading=0,fov=120,light="auto";
-    select(tools,"Niebo",[["auto","Automatyczne"],["day","Dzień"],["night","Noc"]],light,v=>{light=v;update();});
-    control(tools,"Azymut °",{value:heading,min:0,max:359,step:1,action:n=>{heading=n;update();}});
+    let heading=0,fov=120,light="auto",drag=null;
+    select(tools,"Niebo",[["auto","Automatyczne"],["day","Dzień"],["twilight","Zmierzch"],["night","Noc"]],light,v=>{light=v;update();});
+    const azimuth=control(tools,"Azymut °",{value:heading,min:0,max:359,step:1,action:n=>{heading=n;update();}});
     control(tools,"Pole widzenia °",{value:fov,min:30,max:180,step:1,action:n=>{fov=n;update();}});
     const instruments=el(panel,"div",undefined,"sky-instruments");
     const readings=["Azymut centralny","Pole widzenia","Widoczne samoloty","Najwyższa elewacja"].map(label=>{
         const column=el(instruments,"div");el(column,"span",label);return el(column,"strong","—");
     });
+    const track=control(tools,"Śledź samolot wybrany na radarze",{type:"checkbox",value:false,action:()=>update()});
     const drawing=chart(panel,"0 0 840 440","Azymut i kąt wzniesienia widocznych samolotów");
+    drawing.style.touchAction="pan-y";
+    drawing.addEventListener("pointerdown",e=>{drag=[e.pointerId,e.clientX,heading];drawing.setPointerCapture(e.pointerId);});
+    drawing.addEventListener("pointermove",e=>{if(!drag||drag[0]!==e.pointerId)return;track.checked=false;heading=Math.round((drag[2]+(drag[1]-e.clientX)*fov/drawing.clientWidth+360)%360);azimuth.value=heading;update();});
+    drawing.addEventListener("lostpointercapture",()=>drag=null);
+    const timer=setInterval(()=>update(),60000);
+    signal.addEventListener("abort",()=>clearInterval(timer),{once:true});
     const update=()=>{
+        const followed=track.checked&&state.aircraft.find(p=>p.hex===state.selected);
+        if(followed){heading=Math.round(geometry(state.site,followed).bearing)%360;azimuth.value=heading;}
         const {visible,maximum}=sky(drawing,state.aircraft,state.site,heading,fov,light);
         const metrics=[heading+"°",fov+"°",String(visible),maximum===null?"—":maximum.toFixed(1)+"°"];
         readings.forEach((element,i)=>element.textContent=metrics[i]);
@@ -134,14 +42,22 @@ export function skyview(root){
     return update;
 }
 export async function diagnostics(root,signal){
-    const [health,audio]=await Promise.all([get("/health",signal),get("/api/audio",signal)]);signal.throwIfAborted();
-    const panel=section(root,"Usługi i magazyn");
-    table(panel,["Parametr","Stan"],[
-        ["Wersja",health.version],["Odbiornik",health.error||"Połączony"],["Ostatni zapis",date(health.last_success)],
-        ["Wiadomości",health.messages??"—"],["Pozycje SQLite",health.positions_paused?"Limit zapisu":"Zapis aktywny"],
-        ["MQTT Discovery",health.mqtt],["Lokalne nagrania",audio.length+" / 9"],["Źródło",deploymentNote]
-    ]);
+    const [health,audio]=await Promise.all([get("/api/station",signal),get("/api/audio",signal)]);signal.throwIfAborted();
+    const grid=el(root,"div",undefined,"dashboard-split");
+    const mb=v=>v==null?"Niedostępne":(v/1048576).toFixed(1)+" MiB";
+    for(const [title,rows] of [
+        ["Odbiornik i kolektor",[["Stan",health.error||"Połączony"],["Z pozycją",health.positioned],["Wiadomości/s",health.message_rate??"Niedostępne"],["Zapis",date(health.last_success)]]],
+        ["Proces i SQLite",[["Baza",mb(health.db_bytes)],["SQLite",health.sqlite],["RSS",mb(health.rss_bytes)],["Czas procesora",health.cpu_seconds+" s"],["Czas pracy",Math.floor(health.uptime/60)+" min"]]],
+        ["Usługi",[["MQTT Discovery",health.mqtt],["MP3",audio.length+" / 9"],["Źródło",deploymentNote]]]
+    ]){
+        const panel=section(grid,title);
+        for(const [key,value] of rows){
+            const row=el(panel,"div",undefined,"cc-record");el(row,"span","·");el(row,"span",key);el(row,"strong",String(value??"Niedostępne"));
+        }
+    }
+    const panel=section(grid,"Kopie i eksport");
     link(panel,"Eksport historii (JSON)","/api/export");
+    small(panel,"Kopia aktywnej bazy: python maintenance.py /tmp/flight-center.sqlite · instrukcja w PR.");
     const logs=section(root,"Zdarzenia w tej sesji");logs.parentElement.style.marginTop="12px";
     if(state.alerts.length)table(logs,["Czas","Kategoria","Zdarzenie"],state.alerts.map(a=>[time.format(a.now),voices[a.key],a.label]));
     else small(logs,"Brak zarejestrowanych alertów.");
@@ -159,7 +75,7 @@ export async function diagnostics(root,signal){
 }
 export function options(root,signal){
     const grid=el(root,"div",undefined,"settings-grid");
-    const receiver=section(grid,"Odbiornik i radar");
+    const receiver=section(grid,"Stacja odbiorcza");
     const station=control(receiver,"Nazwa stacji",{type:"text",value:settings.stationName,action:v=>{set("stationName",v.trim()||"Beskidy");document.getElementById("command-station-name").textContent=settings.stationName;}});station.maxLength=28;
     control(receiver,"Model odbiornika",{type:"text",value:settings.receiverLabel,action:v=>set("receiverLabel",v.trim()||"Odbiornik ADS-B")}).maxLength=28;
     const coords=el(receiver,"form",undefined,"flow");
@@ -176,18 +92,21 @@ export function options(root,signal){
     };
     const number=(node,label,key,min,max,type)=>control(node,label,{type,value:settings[key],min,max,step:1,action:v=>{set(key,v);applyTheme();reconcileQuiet();}});
     const toggle=(node,label,key)=>control(node,label,{type:"checkbox",value:settings[key],action:v=>{set(key,v);applyTheme();reconcileQuiet();}});
-    number(receiver,"Obrót radaru °","rotation",0,359);
-    number(receiver,"Promień alertów (km)","alertsRange",5,400);
-    toggle(receiver,"Etykiety miejscowości","cities");
-    toggle(receiver,"Podkład OpenStreetMap na radarze","radarTiles");
-    const style=section(grid,"Wygląd i tryb kioskowy");
+    const style=section(grid,"Radar i wygląd");
+    number(style,"Obrót radaru °","rotation",0,359);
+    toggle(style,"Etykiety miejscowości","cities");
+    toggle(style,"Zegar w czasie lokalnym","timeLocal");
+    toggle(style,"Automatycznie prezentuj samoloty na radarze","radarCycle");
+    toggle(style,"Podkład OpenStreetMap na radarze","radarTiles");
     select(style,"Motyw",[["control","Centrum kontroli"],["beskidy","Beskidy"],["night","Nocny"]],settings.theme,v=>{set("theme",v);applyTheme();});
     toggle(style,"Automatyczny motyw nocny","autoNight");
     number(style,"Początek trybu nocnego","nightFrom",0,23);
     number(style,"Koniec trybu nocnego","nightTo",0,23);
-    number(style,"Wygaszacz po minutach (0 wyłącza)","idle",0,120);
-    toggle(style,"Automatyczny wybór ciekawych samolotów w kiosku","kioskSpotlight");
-    const audio=section(grid,"Powiadomienia i dźwięk");
+    const kiosk=section(grid,"Kiosk i wygaszacz");
+    number(kiosk,"Wygaszacz po minutach (0 wyłącza)","idle",0,120);
+    toggle(kiosk,"Automatyczny wybór ciekawych samolotów w kiosku","kioskSpotlight");
+    const audio=section(grid,"Dźwięki i alerty");
+    number(audio,"Promień alertów (km)","alertsRange",5,400);
     number(audio,"Głośność %","volume",0,100,"range");
     toggle(audio,"Wycisz komunikaty","quiet");
     toggle(audio,"Wycisz według harmonogramu","quietSchedule");
@@ -208,7 +127,18 @@ export function options(root,signal){
         for(const item of samples.children)item.title=found.includes(item.dataset.voice)?"Nagranie lokalne":"Plik niedostępny";
         result.textContent=found.length+" / 9 dostępnych nagrań";
     }).catch(()=>{});
-    const transfer=section(grid,"Import z poprzedniej ramki");
+    link(section(grid,"Kolekcja i osiągnięcia"),"Profil i reguły kolekcji","#profile");
+    const retention=section(grid,"Historia i retencja");
+    const retentionStatus=small(retention,"Odczyt konfiguracji…");
+    const integrations=section(grid,"Integracje");
+    const mqttStatus=small(integrations,"Odczyt MQTT Discovery…");
+    get("/api/station",signal).then(report=>{
+        retentionStatus.textContent=(report.retention_days?report.retention_days+" dni":"Bez automatycznego kasowania pozycji")+" · limit "+report.max_db_mib+" MiB"+
+            (report.positions_paused?" · zapis pozycji wstrzymany":"");
+        mqttStatus.textContent="MQTT Discovery · "+report.mqtt;
+    }).catch(()=>{retentionStatus.textContent=mqttStatus.textContent="Stan niedostępny."});
+    const transfer=section(grid,"Kopie zapasowe i import");
+    link(transfer,"Eksport historii (JSON)","/api/export");
     small(transfer,"Zaimportuj eksport LAB JSON albo pakiet z kolekcją i archiwum. Możesz powtórzyć import tego samego pliku.");
     const file=control(transfer,"Plik JSON",{type:"file",value:""});file.accept=".json,application/json";
     const summary=small(transfer,"");summary.setAttribute("role","status");

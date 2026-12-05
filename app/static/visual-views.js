@@ -1,6 +1,7 @@
 import {el,button,table,control,select,value,date,get,section,state,favorite} from "./ui.js";
 import {identify,airlineBadge,photo,airframe,carrierAliases} from "./airframes.js";
 import {svg} from "./plots.js";
+import {flightRoute} from "./flight-route.js";
 
 const subtitle=(root,text)=>el(root,"p",text,"muted");
 const fail=root=>subtitle(root,"Nie udało się odczytać danych. Spróbuj ponownie.");
@@ -82,25 +83,34 @@ function details(root,row,signal){
     signal.addEventListener("abort",()=>{controller.abort();dialog.remove();},{once:true});
     const body=el(dialog,"article",undefined,"detail-profile");
     airframe(body,row,{signal:current});
-    if(row.visits!==undefined){
-        subtitle(body,"Przeloty · "+row.visits);
+    if(row.sessions!==undefined){
+        subtitle(body,row.sessions+" sesji · "+row.known_days+" dni obserwacji");
+        subtitle(body,"Pierwsza detekcja · "+date(row.first));
         subtitle(body,"Ostatnia detekcja · "+date(row.last));
     }
+    if(row.manufacturer||row.country)subtitle(body,[row.manufacturer,row.country].filter(Boolean).join(" · "));
+    if(row.observed)subtitle(body,"Czas wyniku · "+date(row.observed));
     if(row.day)subtitle(body,"Data wyniku · "+row.day);
     const tools=el(body,"div",undefined,"controls");
     button(tools,"Flight Replay",()=>openReplay(row.hex),"primary");
+    const history=el(body,"div");
+    button(tools,"Ostatnie trajektorie",async()=>{
+        history.replaceChildren();subtitle(history,"Odczyt historii…");
+        try{
+            const data=await get("/api/sessions?hex="+encodeURIComponent(row.hex),current);
+            current.throwIfAborted();history.replaceChildren();
+            if(!data.length)subtitle(history,"Brak zapisanych pozycji z ostatnich 30 dni.");
+            else table(history,["Początek","Koniec","Próbki"],data.slice(0,8).map(s=>[date(s.start),date(s.end),s.samples]));
+        }catch{if(!current.aborted){history.replaceChildren();fail(history);}}
+    });
     const tracked=state.aircraft.find(p=>p.hex===row.hex);
     const callsign=(tracked?.flight||row.callsign||"").trim();
     if(/^[A-Z0-9]{2,12}$/i.test(callsign)){
         button(tools,"Sprawdź trasę",async()=>{
             const tip=subtitle(body,"Pobieranie trasy…");
             try{
-                const r=await fetch("https://api.adsbdb.com/v0/callsign/"+encodeURIComponent(callsign),{
-                    signal:AbortSignal.any([current,AbortSignal.timeout(6000)])});
-                const route=(await r.json()).response?.flightroute;
-                const origin=route?.origin?.iata_code||route?.origin?.name;
-                const destination=route?.destination?.iata_code||route?.destination?.name;
-                tip.textContent=origin&&destination?[route.airline?.name,origin+" → "+destination].filter(Boolean).join(" · "):"Brak danych trasy.";
+                const route=await flightRoute(callsign);
+                if(!current.aborted)tip.textContent=route||"Brak danych trasy.";
             }catch{tip.textContent="Trasa niedostępna.";}
         });
     }
@@ -122,15 +132,17 @@ export function spot(root,signal){
     let lastModel=[], lastPage={page:1,pages:1,total:0};
     signal.addEventListener("abort",()=>{selectedRequest?.abort();rendering?.abort();clearTimeout(timer);},{once:true});
     const defaults={q:"",operator:"",model:"",category:"",favorite:"",known:"",sort:"last"};
-    let filters={...defaults};
+    let filters={...defaults,...state.catalogFilter};
+    state.catalogFilter=null;
     function filter(key,v){filters[key]=v;page=1;clearTimeout(timer);timer=setTimeout(load,235);}
-    for(const [key,label,hint] of [["q","Egzemplarz","ICAO lub rejestracja"],["operator","Przewoźnik","Nazwa lub kod ICAO"],["model","Model","np. A320"]]){
-        const input=control(first,label,{type:"search",value:""});input.placeholder=hint;
+    for(const [key,label,hint] of [["q","Egzemplarz","ICAO lub rejestracja"],["operator","Przewoźnik","Nazwa lub kod ICAO"],["model","Model","np. A320"],["manufacturer","Producent","np. Airbus"],["country","Kraj rejestracji","np. Polska"]]){
+        const input=control(first,label,{type:"search",value:filters[key]||""});input.placeholder=hint;
         input.oninput=()=>filter(key,input.value.trim());
     }
-    select(second,"Kategoria",[["","Wszystkie"],["civil","Cywilne"],["military","Wojskowe"]],"",v=>filter("category",v));
+    select(second,"Kategoria",[["","Wszystkie"],["civil","Cywilne"],["military","Wojskowe"],["rescue","Ratunkowe"],["cargo","Cargo"],["helicopter","Śmigłowce"]],"",v=>filter("category",v));
+    select(second,"Rzadkość",[["","Wszystkie"],["rare","Rzadkie"]],"",v=>filter("rarity",v));
     select(second,"Rozpoznanie",[["","Wszystkie"],["known","Rozpoznane"],["unknown","Nierozpoznane"]],"",v=>filter("known",v));
-    select(second,"Sortuj",[["last","Ostatnia obserwacja"],["first","Pierwsza obserwacja"],["visits","Liczba przelotów"]],"last",v=>filter("sort",v));
+    select(second,"Sortuj",[["last","Ostatnia obserwacja"],["first","Pierwsza obserwacja"],["visits","Liczba sesji"],["rare","Najrzadsze"]],"last",v=>filter("sort",v));
     control(second,"Ulubione",{type:"checkbox",value:false,action:x=>filter("favorite",x?"1":"")});
     const options=el(first,"div",undefined,"segmented");
     const modeButtons=new Map();
@@ -155,16 +167,17 @@ export function spot(root,signal){
             button(top,id.model||id.type||"Nierozpoznany model",()=>show(row),"plain-link");
             star(top,row,()=>{if(filters.favorite)void load();});
             el(body,"small",id.registration||id.hex.toUpperCase(),"mono");
+            if(row.first>=Date.now()/1000-7*86400)el(body,"small","W kolekcji od "+date(row.first),"catalog-new");
             airlineBadge(body,id);
             const footer=el(body,"div",undefined,"gallery-observation");
-            el(footer,"span",row.visits+" przelotów");
+            el(footer,"span",row.sessions+" sesji · "+row.known_days+" dni");
             const observed=el(footer,"time",row.last?new Date(row.last*1000).toLocaleDateString("pl-PL"):"—");
             if(row.last){observed.dateTime=new Date(row.last*1000).toISOString();observed.title=date(row.last);}
         }
         else{
             const t=el(el(result,"div",undefined,"table-wrap"),"table");
             const headers=el(el(t,"thead"),"tr");
-            for(const h of ["Zdjęcie","Model / egzemplarz","Przewoźnik","Przeloty","Ostatnia detekcja","Ulubiony"])el(headers,"th",h).scope="col";
+            for(const h of ["Zdjęcie","Model / egzemplarz","Przewoźnik","Sesje / dni","Ostatnia detekcja","Ulubiony"])el(headers,"th",h).scope="col";
             const tbody=el(t,"tbody");
             for(const row of lastModel){
                 const id=identify(row), tr=el(tbody,"tr");
@@ -174,7 +187,7 @@ export function spot(root,signal){
                 el(identity,"small",id.registration||id.hex.toUpperCase());
                 const carrier=el(tr,"td");
                 if(id.operator)airlineBadge(carrier,id);else carrier.textContent="—";
-                el(tr,"td",String(row.visits));el(tr,"td",date(row.last));
+                el(tr,"td",row.sessions+" / "+row.known_days);el(tr,"td",date(row.last));
                 star(el(tr,"td"),row,()=>{if(filters.favorite)void load();});
             }
         }
@@ -203,6 +216,7 @@ export function spot(root,signal){
 }
 
 const categories=[
+    ["farthest","Najdalszy kontakt","distance_km",1,"km","#91cfff","M12 12 20 4M15 4h5v5M3 12a9 9 0 0 0 9 9m-5-9a5 5 0 0 0 5 5"],
     ["highest","Najwyższy przelot","max_alt_ft",.3048,"m","#5be1d2","M4 20 12 4l8 16M8 13h8"],
     ["lowest","Najniższy przelot","min_alt_ft",.3048,"m","#8daeff","M4 6l8 12 8-12M3 21h18"],
     ["fastest","Najszybszy przelot","max_speed_kt",1.852,"km/h","#ffc878","M13 2 4 14h7l-1 8 10-12h-8z"],
@@ -272,6 +286,12 @@ export function records(root,signal){
             const render=AbortSignal.any([view.signal,signal]);
             stage.replaceChildren();
             for(const def of categories)recordCard(stage,def,data[def[0]]||[],render,root);
+            if(data.range_history?.length){
+                const panel=section(stage,"Historia rekordów zasięgu");
+                table(panel,["Data","ICAO","Zasięg"],data.range_history.map(row=>[
+                    row.observed?date(row.observed):row.day,row.hex.toUpperCase(),recordValue(row,"distance_km",1,"km")
+                ]));
+            }
         }catch{if(!current.aborted){stage.replaceChildren();fail(stage);}}
         finally{if(!current.aborted)stage.setAttribute("aria-busy","false");}
     }

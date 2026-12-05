@@ -2,6 +2,7 @@ import {el,button,link,chart,value,get,state,settings,set,select,favorite} from 
 import {scope,targets,geometry,altitude,color,svg,planePath,directions} from "./plots.js";
 import {identify,airlineBadge,photo} from "./airframes.js";
 import {radarCard} from "./visual-views.js";
+import {flightRoute} from "./flight-route.js";
 
 const paths={
     radar:"M12 12 20 4 M3 12a9 9 0 1 0 9-9 M7 12a5 5 0 1 0 5-5",
@@ -141,10 +142,12 @@ function selected(root,signal){
     const identity=el(p,"div",undefined,"cc-aircraft-content");
     const list=el(p,"div",undefined,"cc-track-list");
     const switcher=el(p,"div",undefined,"cc-aircraft-switch");
+    let redrawList;
     let listMode=false, lastHex="", lastIdentity="", metrics=[], cardAbort, amount=0;
     const show=button(switcher,"Ruch w zasięgu",()=>{
         listMode=!listMode;
         sync();
+        if(listMode)redrawList?.();
     },"cc-subtle");
     function sync(){
         list.hidden=!listMode;identity.hidden=listMode;
@@ -198,6 +201,10 @@ function selected(root,signal){
                     sub.textContent=[detail.registration,detail.type,id.hex.toUpperCase()].filter(Boolean).join(" · ");
                 }).catch(()=>{});
             }
+            if(!plane.demo&&plane.flight){
+                const routeLine=el(identity,"p",undefined,"route-line muted");routeLine.hidden=true;
+                flightRoute(plane.flight).then(route=>{if(route&&routeLine.isConnected&&!render.aborted){routeLine.textContent=route;routeLine.hidden=false;}});
+            }
             const panel=el(identity,"div",undefined,"cc-metrics");
             for(const [name,label] of [["altitude","Wysokość"],["speed","Prędkość"],["distance","Odległość"],["heading","Kierunek"]]){
                 const cell=el(panel,"div");icon(cell,name);const copy=el(cell,"div");el(copy,"span",label);
@@ -221,9 +228,10 @@ function selected(root,signal){
     }
     function update(shown,plane,choose){
         amount=shown.length;sync();render(plane);
+        redrawList=()=>update(shown,plane,choose);
         const scroll=list.scrollTop, focus=document.activeElement?.dataset?.track;
         list.replaceChildren();
-        for(const target of shown){
+        if(listMode)for(const target of shown){
             const b=button(list,undefined,()=>{listMode=false;choose(target.hex);},"track cc-track");
             b.dataset.track=target.hex;
             b.setAttribute("aria-pressed",target.hex===state.selected);
@@ -262,10 +270,12 @@ export function radar(root,signal){
     if(settings.radarTiles)link(sources,"© OpenStreetMap","https://www.openstreetmap.org/copyright","").target="_blank";
     const floating=radarCard(stage,plot,signal);
     const identity=selected(main,signal);
-    let drawing;
+    let drawing,cycleAt=0;
+    const cycle=button(controls,"Auto",()=>{set("radarCycle",!settings.radarCycle);cycleAt=0;update();},"cc-subtle");
+    cycle.setAttribute("aria-label","Automatyczna prezentacja samolotów");
     const draw=()=>drawing=scope(plot,state.site,settings.range,settings.rotation,settings.cities);
     function choose(hex){
-        state.selected=hex;state.autoSelected="";state.autoNext=Date.now()+45000;update();
+        state.selected=hex;state.autoSelected="";state.autoNext=Date.now()+45000;cycleAt=Date.now()+20000;update();
     }
     function update(){
         const live=state.aircraft.map(p=>({p,km:geometry(state.site,p).km})).filter(x=>x.km<=settings.range).sort((a,b)=>a.km-b.km);
@@ -273,11 +283,17 @@ export function radar(root,signal){
         const shown=live.slice(0,200).map(({p})=>p);
         if(state.demoPlane&&geometry(state.site,state.demoPlane).km<=settings.range)shown.push(state.demoPlane);
         demo.hidden=!state.demoPlane;
-        if(!shown.some(p=>p.hex===state.selected))state.selected=state.kiosk?"":(shown[0]?.hex||"");
-        const plane=shown.find(p=>p.hex===state.selected);
+        if(!shown.some(p=>p.hex===state.selected)&&!live.some(({p})=>p.hex===state.selected))state.selected=state.kiosk?"":(shown[0]?.hex||"");
+        cycle.setAttribute("aria-pressed",settings.radarCycle);
+        if(settings.radarCycle&&!state.kiosk&&shown.length&&Date.now()>=cycleAt){
+            cycleAt=Date.now()+14000;
+            const idx=shown.findIndex(p=>p.hex===state.selected);
+            state.selected=shown[(idx+1)%shown.length].hex;
+        }
+        const plane=shown.find(p=>p.hex===state.selected)||live.find(({p})=>p.hex===state.selected)?.p;
         const trails=state.demoPlane?new Map([...state.trails,[state.demoPlane.hex,state.demoTrail]]):state.trails;
-        targets(drawing,shown,trails,state.selected,settings.rotation,settings.range,choose);
-        identity(shown,plane,choose);
+        targets(drawing,plane&&!shown.includes(plane)?[...shown.slice(0,199),plane]:shown,trails,state.selected,settings.rotation,settings.range,choose);
+        identity(live.map(({p})=>p).concat(shown.filter(p=>p.demo)),plane,choose);
         stage.classList.toggle("cc-spotlight",Boolean(plane&&state.kiosk&&state.autoSelected===plane.hex));
         floating(floatingEnabled?plane:null);
     }

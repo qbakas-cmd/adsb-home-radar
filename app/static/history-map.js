@@ -25,20 +25,23 @@ function scaleColor(index,alpha){
 
 export function heatmap(root,signal){
     const toolbar=el(root,"div",undefined,"controls panel visual-filters");
-    let period="24h",mode="density",metric=2,intensity=1,opacity=.82,zoom=8;
+    let period="24h",mode="density",metric=2,intensity=1,opacity=.82,zoom=8,radius=1.35,band="all",category="all";
     let base=true, center=project(state.site.lat,state.site.lon,zoom);
     let model=null, request, frame=0, tileErrors=0;
     const time=select(toolbar,"Okres",periods,period,v=>{period=v;void load();});
     select(toolbar,"Warstwa",[["density","Gęstość"],["tracks","Trajektorie"]],mode,v=>{
         mode=v;metricPicker.disabled=v==="tracks";void load();
     });
-    const metricPicker=select(toolbar,"Miara",[["2","Próbki pozycji"],["3","Unikalne samoloty w komórce"]],"2",v=>{metric=Number(v);schedule();});
+    const metricPicker=select(toolbar,"Miara",[["2","Próbki pozycji"],["3","Unikalne samoloty"],["4","Sesje wykrycia"]],"2",v=>{metric=Number(v);schedule();});
+    select(toolbar,"Wysokość",[["all","Każda"],["low","Poniżej 3 km"],["middle","3–8 km"],["high","Od 8 km"]],band,v=>{band=v;void load();});
+    select(toolbar,"Kategoria",[["all","Wszystkie"],["civil","Cywilne"],["military","Wojskowe"],["rescue","Ratunkowe"],["cargo","Cargo"],["helicopter","Śmigłowce"]],category,v=>{category=v;void load();});
     const range=(label,v,max,fn)=>{
         const input=control(toolbar,label,{type:"range",min:10,max,value:v});
         input.oninput=()=>{fn(Number(input.value)/100);schedule();};
     };
     range("Intensywność",100,200,v=>intensity=v);
     range("Krycie",82,100,v=>opacity=v);
+    range("Promień wygładzenia",135,225,v=>radius=v);
     control(toolbar,"Podkład OSM",{type:"checkbox",value:true,action:v=>{base=v;tileErrors=0;schedule();}});
     const map=el(root,"div",undefined,"mapbox panel");
     map.tabIndex=0;
@@ -147,14 +150,14 @@ export function heatmap(root,signal){
             }
         }else{
             scale.hidden=false;
-            legendTitle.textContent=metric===2?"Próbki w komórce":"Unikalne maszyny w komórce";
-            const cells=model?.cells||[];
+            legendTitle.textContent=["Próbki","Unikalne maszyny","Sesje"][metric-2]+" w komórce";
+            const cells=(model?.cells||[]).map((cell,index)=>[...cell,model.cell_sessions?.[index]??0]);
             const maximum=Math.max(1,...cells.map(p=>p[metric]));
             high.textContent=maximum.toLocaleString("pl-PL");
             for(const cell of [...cells].sort((a,b)=>a[metric]-b[metric])){
                 const [lat,lon]=cell,[x,y]=local(lat,lon,w,h);
                 const [east,north]=local(lat+.05,lon+.05,w,h);
-                const rx=clamp(Math.abs(east-x)*1.1,3,80),ry=clamp(Math.abs(north-y)*1.08,3,80);
+                const rx=clamp(Math.abs(east-x)*radius,3,96),ry=clamp(Math.abs(north-y)*radius,3,96);
                 if(x < -rx || y < -ry || x>w+rx || y>h+ry)continue;
                 const t=Math.log1p(cell[metric])/Math.log1p(maximum);
                 const normalized=clamp(t*intensity,0,1);
@@ -166,6 +169,8 @@ export function heatmap(root,signal){
                 ctx.fillStyle=gradient;ctx.fillRect(-1,-1,2,2);ctx.restore();
             }
         }
+        const [rx,ry]=local(state.site.lat,state.site.lon,w,h);
+        ctx.globalAlpha=1;ctx.beginPath();ctx.arc(rx,ry,5,0,Math.PI*2);ctx.strokeStyle="#ecffff";ctx.lineWidth=2;ctx.stroke();
     }
     function pan(dx,dy){
         center[0]=(center[0]+dx+world(zoom))%world(zoom);
@@ -193,13 +198,13 @@ export function heatmap(root,signal){
         request?.abort();request=new AbortController();
         const active=request.signal;
         const current=AbortSignal.any([signal,active,AbortSignal.timeout(12000)]);
-        const key=period+"_"+mode;
+        const key=new URLSearchParams({period,mode,band,category}).toString();
         summary.textContent="Odczyt historii…";
         model=null;schedule();
         try{
             let entry=cache.get(key);
             if(!entry||Date.now()-entry.at>60000){
-                const result=await get("/api/visual-map?period="+period+"&mode="+mode,current);
+                const result=await get("/api/visual-map?"+key,current);
                 entry={at:Date.now(),result};
                 if(cache.size>=4)cache.delete(cache.keys().next().value);
                 cache.set(key,entry);
