@@ -4,13 +4,35 @@ services:
     restart: unless-stopped
     environment:
       RADAR_FEED: ${RADAR_FEED:-http://tar1090/data/aircraft.json}
+      RADAR_METADATA: ${RADAR_METADATA:-http://frame/aircraft-db/aircraft}
+      RADAR_MAX_DB_MB: ${RADAR_MAX_DB_MB:-512}
+      RADAR_POSITION_DAYS: ${RADAR_POSITION_DAYS:-0}
+      RADAR_MQTT_HOST: ${RADAR_MQTT_HOST:-}
+      RADAR_MQTT_PORT: ${RADAR_MQTT_PORT:-}
+      RADAR_MQTT_ID: ${RADAR_MQTT_ID:-adsb_home_radar}
+      RADAR_MQTT_USER: ${RADAR_MQTT_USER:-}
+      RADAR_MQTT_PASSWORD: ${RADAR_MQTT_PASSWORD:-}
+      RADAR_MQTT_TLS: ${RADAR_MQTT_TLS:-0}
       TZ: ${TZ:-Europe/Warsaw}
     volumes:
       - radar-history:/data
+      - type: bind
+        source: ${RADAR_AUDIO_HOST:-/opt/adsb/audio}
+        target: /audio
+        read_only: true
+        bind:
+          create_host_path: false
     ports:
       - "127.0.0.1:8090:8090"
     networks:
       - receiver
+    mem_limit: 256m
+    cpus: 1.0
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 networks:
@@ -19,3 +41,4 @@ networks:
     name: ${RADAR_NETWORK:-adsb_adsb-net}
 volumes:
   radar-history:
+

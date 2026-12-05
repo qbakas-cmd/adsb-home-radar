@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#070e19">
+<title>ADS-B Home Radar · Beta 0.9.2</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/static/console.css">
+<link rel="stylesheet" href="/static/visual.css">
+<link rel="stylesheet" href="/static/experience.css">
+</head>
+<body>
+<a class="skip" href="#screen">Przejdź do widoku</a>
+<div class="shell">
+    <aside class="rail" id="main-rail" aria-label="Nawigacja główna">
+        <a class="brand" href="#radar"><img src="/static/radar-icon.svg" alt=""><span>Home Radar<small>STACJA ADS-B</small></span></a>
+        <button id="nav-close" class="quiet-button" type="button" aria-label="Zwiń menu">×</button>
+        <nav id="navigation"></nav>
+        <div class="rail-foot"><span>ADS-B HOME RADAR</span><strong>Beta 0.9.2</strong></div>
+    </aside>
+    <div class="workspace">
+        <header class="topbar">
+            <button id="nav-toggle" class="quiet-button" type="button" aria-controls="navigation" aria-expanded="false">☰ Menu</button>
+            <div class="connection"><i id="status-dot"></i><span id="status">Łączenie z odbiornikiem</span></div>
+            <div class="top-actions"><time id="clock"></time><button id="sound" class="quiet-button" type="button">Włącz dźwięk</button><button id="fullscreen" class="quiet-button" type="button" aria-pressed="false">Pełny ekran</button><button id="kiosk" class="quiet-button" type="button">Kiosk</button></div>
+        </header>
+        <main id="screen" tabindex="-1"></main>
+    </div>
+</div>
+<button id="exit-kiosk" class="quiet-button" type="button" hidden>Opuść kiosk · Esc</button>
+<aside id="notification" role="status" hidden></aside>
+<div id="saver" hidden role="dialog" aria-modal="true" aria-label="Wygaszacz">
+    <div><time id="saver-clock"></time><p id="saver-date"></p><button id="wake" type="button">Wróć do stacji</button></div>
+</div>
+<script type="module" src="/static/console.js"></script>
+</body>
+</html>
