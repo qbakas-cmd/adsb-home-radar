@@ -6,7 +6,7 @@ import time
 from collections import OrderedDict
 from urllib.request import urlopen
 
-BASE = os.environ.get("RADAR_METADATA", "http://frame/aircraft-db/aircraft").rstrip("/")
+BASE = os.environ.get("RADAR_METADATA", "").rstrip("/")
 CACHE = OrderedDict()
 LOCK = threading.Lock()
 SLOTS = threading.BoundedSemaphore(4)

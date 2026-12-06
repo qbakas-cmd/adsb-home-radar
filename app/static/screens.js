@@ -1,6 +1,7 @@
 import {el,button,section,link,table,control,select,value,date,get,post,chart,state,settings,set,applyTheme} from "./ui.js";
 import {sky,approach,geometry} from "./plots.js";
 import {voices,preview,demo,reconcileQuiet} from "./audio-alerts.js";
+import {installationPanel} from "./setup-wizard.js";
 export {radar} from "./command-center.js";
 export {spot,records} from "./visual-views.js";
 export {heatmap} from "./history-map.js";
@@ -76,7 +77,7 @@ export async function diagnostics(root,signal){
 export function options(root,signal){
     const grid=el(root,"div",undefined,"settings-grid");
     const receiver=section(grid,"Stacja odbiorcza");
-    const station=control(receiver,"Nazwa stacji",{type:"text",value:settings.stationName,action:v=>{set("stationName",v.trim()||"Beskidy");document.getElementById("command-station-name").textContent=settings.stationName;}});station.maxLength=28;
+    const station=control(receiver,"Nazwa stacji",{type:"text",value:settings.stationName,action:v=>{set("stationName",v.trim()||"Stacja ADS-B");document.getElementById("command-station-name").textContent=settings.stationName;}});station.maxLength=28;
     control(receiver,"Model odbiornika",{type:"text",value:settings.receiverLabel,action:v=>set("receiverLabel",v.trim()||"Odbiornik ADS-B")}).maxLength=28;
     const coords=el(receiver,"form",undefined,"flow");
     const lat=control(coords,"Szerokość geograficzna",{value:state.site.lat,min:-90,max:90,step:"any"});
@@ -145,6 +146,7 @@ export function options(root,signal){
         mqttStatus.textContent="MQTT Discovery · "+report.mqtt;
     }).catch(()=>{retentionStatus.textContent=mqttStatus.textContent="Stan niedostępny."});
     const transfer=section(grid,"Kopie zapasowe i import");
+    installationPanel(section(grid,"Wersja i konfiguracja instalacji"),signal);
     link(transfer,"Eksport historii (JSON)","/api/export");
     small(transfer,"Zaimportuj eksport LAB JSON albo pakiet z kolekcją i archiwum. Możesz powtórzyć import tego samego pliku.");
     const file=control(transfer,"Plik JSON",{type:"file",value:""});file.accept=".json,application/json";

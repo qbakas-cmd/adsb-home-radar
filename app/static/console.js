@@ -1,10 +1,11 @@
-import {$,el,get,state,settings,applyTheme} from "./ui.js";
+import {$,el,get,state,settings,applyTheme,stationDefault} from "./ui.js";
 import {svg,geometry,destination} from "./plots.js";
 import {observeAlerts,feedTransition,unlock,reconcileQuiet,demo} from "./audio-alerts.js";
 import * as screens from "./screens.js";
 import {profile,ranking} from "./collector-views.js";
 import {presentation,kioskSelection} from "./presentation.js";
 import {screensaver} from "./screensaver.js";
+import {wizard} from "./setup-wizard.js";
 
 const paths={
     radar:["Radar Live","Sytuacja taktyczna odbiornika","M12 12 20 4 M3 12a9 9 0 1 0 9-9 M7 12a5 5 0 1 0 5-5"],
@@ -131,29 +132,42 @@ state.startDemo=()=>{
 };
 $("sound").onclick=unlock;
 const clock=new Intl.DateTimeFormat("pl-PL",{timeStyle:"medium",timeZone:"UTC"});
+let configuring=false;
 const saver=screensaver();
 const stopKiosk=presentation();
 function clockTick(){
     const now=new Date();
-    $("clock").textContent=settings.timeLocal?now.toLocaleTimeString("pl-PL",{timeStyle:"medium"}):clock.format(now)+" UTC";
-    $("command-local-date").textContent=now.toLocaleDateString("pl-PL",{weekday:"short",day:"numeric",month:"long",year:"numeric"});
-    saver.tick(now);
+    $("clock").textContent=settings.timeLocal?now.toLocaleTimeString("pl-PL",{timeStyle:"medium",timeZone:state.timezone}):clock.format(now)+" UTC";
+    $("command-local-date").textContent=now.toLocaleDateString("pl-PL",{weekday:"short",day:"numeric",month:"long",year:"numeric",timeZone:state.timezone});
+    if(!configuring)saver.tick(now);
     applyTheme();reconcileQuiet();
 }
 clockTick();
 setInterval(clockTick,1000);
 applyTheme();
-const [site,favorites,rules]=await Promise.allSettled(["/api/site","/api/favorites","/api/collector-rules"].map(path=>get(path,AbortSignal.timeout(3800))));
+const [site,favorites,rules,installation]=await Promise.allSettled(["/api/site","/api/favorites","/api/collector-rules","/api/setup"].map(path=>get(path,AbortSignal.timeout(3800))));
 if(site.status==="fulfilled")state.site=site.value;
+if(installation.status==="fulfilled"){
+    const config=installation.value;
+    state.timezone=config.timezone;state.units=config.units||"metric";
+    document.documentElement.dataset.panorama=config.panorama?"custom":config.ready&&!config.name?"legacy":"neutral";
+    stationDefault("stationName",config.name);stationDefault("theme",config.theme);
+    stationDefault("nightBrightness",config.night_brightness);
+    applyTheme();
+    configuring=!config.ready;
+    if(configuring)wizard(config);
+}
 $("command-station-alt").textContent=Number.isFinite(state.site.alt)?state.site.alt.toLocaleString("pl-PL")+" m n.p.m.":"Stacja ADS-B";
-$("command-station-name").textContent=settings.stationName||"Beskidy";
+$("command-station-name").textContent=settings.stationName||"Stacja ADS-B";
 $("fullscreen").addEventListener("click",()=>document.querySelector(".command-preferences").open=false);
 $("kiosk").addEventListener("click",()=>document.querySelector(".command-preferences").open=false);
 if(favorites.status==="fulfilled")state.favorites=new Set(favorites.value);
 if(rules.status==="fulfilled")state.rareModels=new Set(rules.value.rare_models);
 addEventListener("hashchange",open);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)void poll();});
-await Promise.all([open(),poll()]);
-setInterval(poll,5000);
+if(!configuring){
+    await Promise.all([open(),poll()]);
+    setInterval(poll,5000);
+}
 setInterval(()=>{if(view==="dashboard"&&!document.hidden&&!$("screen").contains(document.activeElement))void open();},30000);
 if("serviceWorker" in navigator&&window.isSecureContext)navigator.serviceWorker.register("/sw.js").catch(()=>{});

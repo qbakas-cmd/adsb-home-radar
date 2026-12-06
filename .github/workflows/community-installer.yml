@@ -1,0 +1,21 @@
+name: Community installer
+on:
+  push:
+    branches: [codex/adsb-community-0.9.5]
+    paths: ['app/**', '.github/workflows/community-installer.yml']
+permissions:
+  contents: read
+jobs:
+  community:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest -v
+        working-directory: app
+      - run: sh app/test_strict_docker.sh
+      - run: sh app/test_community_installer.sh

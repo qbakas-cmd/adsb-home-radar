@@ -4,7 +4,7 @@ import re
 from datetime import date
 
 HEX = re.compile(r"[0-9a-f]{6}")
-DEFAULT_SITE = (50.2649, 19.0238, 250)
+DEFAULT_SITE = (0, 0, 0)
 
 
 def record_schema(db):

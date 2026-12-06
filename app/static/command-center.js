@@ -5,6 +5,7 @@ import {radarCard} from "./visual-views.js";
 import {flightRoute,routeAgreement} from "./flight-route.js";
 import {alarmLabel,showTelemetry,sidePlane,vertical} from "./flight-telemetry.js";
 import {flag} from "./country-flag.js";
+import {aircraftAltitude,aircraftSpeed,aircraftDistance} from "./units.js";
 
 const paths={
     radar:"M12 12 20 4 M3 12a9 9 0 1 0 9-9 M7 12a5 5 0 1 0 5-5",
@@ -281,8 +282,8 @@ function selected(root,signal){
         const h=Number(plane.track);
         const track=Number.isFinite(h)&&plane.track!==null
             ?directions[Math.round(h/45)%8]+" ("+Math.round(h)+"°)":"—";
-        const data=[plane.alt_baro==="ground"?"Na ziemi":value(altitude(plane),1,"m"),
-            value(plane.gs,1.852,"km/h"),km(geometry(state.site,plane).km),track];
+        const data=[plane.alt_baro==="ground"?"Na ziemi":aircraftAltitude(Number.isFinite(plane.alt_baro)?plane.alt_baro:plane.alt_geom),
+            aircraftSpeed(plane.gs),aircraftDistance(geometry(state.site,plane).km),track];
         metrics.forEach((field,i)=>field.textContent=data[i]);
         const rate=vertical(plane);
         verticalCell.dataset.rate=rate.mode;rateText.textContent=rate.label;

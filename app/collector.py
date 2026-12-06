@@ -1,5 +1,4 @@
 """Experimental read-only ADS-B collector; no changes to upstream receiver."""
-import json
 import math
 import os
 import re
@@ -7,18 +6,20 @@ import sqlite3
 import time
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
-from urllib.request import urlopen
 from contextlib import closing
 import operations
 import collection
 import visual_data
 import metadata
 from aircraft_countries import classify, name as country_name
+import station_config
+from receiver_sources import LocalSource
 DB=os.environ.get("RADAR_DB","/data/history.sqlite")
-FEED=os.environ.get("RADAR_FEED","http://tar1090/data/aircraft.json")
-TZ_NAME = os.environ.get("TZ", "Europe/Warsaw")
+FEED=os.environ.get("RADAR_FEED","")
+TZ_NAME = os.environ.get("TZ") or "UTC"
 TZ = timezone.utc if TZ_NAME == "UTC" else ZoneInfo(TZ_NAME)
 status={"last_success":None,"error":"Oczekiwanie na odbiornik","aircraft":0,"positioned":0,"positions_paused":False}
+station={"feed":FEED,"timezone":TZ_NAME}
 MAX_DB_BYTES=int(os.environ.get("RADAR_MAX_DB_MB","512"))*1024*1024
 RETENTION_DAYS=max(0,int(os.environ.get("RADAR_POSITION_DAYS","0")))
 feed={"aircraft":[]}
@@ -39,6 +40,15 @@ def init():
         operations.init(db)
         visual_data.init(db)
         collection.init(db)
+        station_config.init(db)
+        configure(station_config.read(db,FEED))
+
+
+def configure(config):
+    global station,TZ,TZ_NAME
+    TZ_NAME=config["timezone"]
+    TZ=timezone.utc if TZ_NAME=="UTC" else ZoneInfo(TZ_NAME)
+    station=config
 def number(v):
     return v if type(v) in (int,float) and math.isfinite(v) else None
 def current_feed():
@@ -84,6 +94,7 @@ def ingest(data, now, trim=False):
             elif number(value) is not None:
                 item[key] = value
         item["hex"] = hex_code
+        item["observation_source"] = "local"
         snapshot.append(item)
     with closing(connect()) as db, db:
         db.executemany("""INSERT INTO daily VALUES(?,?,?,?,?,?,?,?)
@@ -119,7 +130,8 @@ def ingest(data, now, trim=False):
     live = snapshot
     feed = {"aircraft": snapshot, "messages": number(data.get("messages")), "now": now}
     status.update(last_success=now, error=None, aircraft=len(rows), positioned=len(snapshot),
-                  messages=feed["messages"], message_rate=round(rate,1) if rate is not None else None, positions_paused=paused)
+                  messages=feed["messages"], message_rate=round(rate,1) if rate is not None else None, positions_paused=paused,
+                  sources={"local":{"aircraft":len(rows),"positioned":len(snapshot),"last_success":now},"internet":None})
 
 
 def enrich_catalog():
@@ -150,16 +162,20 @@ def collect():
     last_trim = 0
     while True:
         try:
-            with urlopen(FEED, timeout=8) as response:
-                payload = response.read(4 * 1024 * 1024 + 1)
-            if len(payload) > 4 * 1024 * 1024:
-                raise ValueError("Feed too large")
-            now = time.time()
+            config=station
+            if not config.get("feed"):
+                status.update(error="Skonfiguruj źródło LOCAL")
+                time.sleep(2)
+                continue
+            payload=LocalSource(config["feed"]).read()
+            if config is not station:
+                continue
+            now=time.time()
             trim = now - last_trim >= 600
-            ingest(json.loads(payload), now, trim)
+            ingest(payload, now, trim)
             if trim:
                 last_trim = now
         except Exception as error:
-            status.update(error=type(error).__name__)
+            status.update(error=str(error) if isinstance(error,ValueError) else type(error).__name__)
         time.sleep(10)
 

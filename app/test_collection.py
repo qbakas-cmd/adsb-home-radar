@@ -102,6 +102,7 @@ class CollectionTests(unittest.TestCase):
             for offset in (-2700,-2400,-500,-120):
                 collector.ingest({"aircraft":[plane(r="SP-ONE",t="A20N")]},midnight+offset)
             collector.init()
+            collector.TZ=local
             collector.ingest({"aircraft":[plane(r="SP-ONE",t="A20N")]},midnight+90)
             with closing(collector.connect()) as db:
                 before = collection.ranking(db,midnight-1,local)["airlines"][0]

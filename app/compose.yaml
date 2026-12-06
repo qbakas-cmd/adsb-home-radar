@@ -1,31 +1,36 @@
 services:
   radar-history:
+    image: ${RADAR_IMAGE:-adsb-flight-center:local}
     build: .
     restart: unless-stopped
     environment:
-      RADAR_FEED: ${RADAR_FEED:-http://tar1090/data/aircraft.json}
-      RADAR_METADATA: ${RADAR_METADATA:-http://frame/aircraft-db/aircraft}
+      RADAR_FEED: ${RADAR_FEED:-}
+      RADAR_DISCOVERY_URLS: ${RADAR_DISCOVERY_URLS:-}
+      RADAR_SETUP_TOKEN: ${RADAR_SETUP_TOKEN:-}
+      RADAR_METADATA: ${RADAR_METADATA:-}
       RADAR_MAX_DB_MB: ${RADAR_MAX_DB_MB:-512}
       RADAR_POSITION_DAYS: ${RADAR_POSITION_DAYS:-0}
       RADAR_MQTT_HOST: ${RADAR_MQTT_HOST:-}
       RADAR_MQTT_PORT: ${RADAR_MQTT_PORT:-}
-      RADAR_MQTT_ID: ${RADAR_MQTT_ID:-adsb_home_radar}
+      RADAR_MQTT_ID: ${RADAR_MQTT_ID:-adsb_flight_center}
       RADAR_MQTT_USER: ${RADAR_MQTT_USER:-}
       RADAR_MQTT_PASSWORD: ${RADAR_MQTT_PASSWORD:-}
       RADAR_MQTT_TLS: ${RADAR_MQTT_TLS:-0}
-      TZ: ${TZ:-Europe/Warsaw}
+      TZ: ${TZ:-UTC}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - radar-history:/data
       - type: bind
-        source: ${RADAR_AUDIO_HOST:-/opt/adsb/audio}
+        source: ${RADAR_AUDIO_HOST:-./audio}
         target: /audio
         read_only: true
-        bind:
-          create_host_path: false
+      - type: bind
+        source: ${RADAR_BRANDING_HOST:-./branding}
+        target: /branding
+        read_only: true
     ports:
-      - "127.0.0.1:8090:8090"
-    networks:
-      - receiver
+      - "${RADAR_BIND:-127.0.0.1}:${RADAR_PORT:-8090}:8090"
     mem_limit: 256m
     cpus: 1.0
     logging:
@@ -35,10 +40,5 @@ services:
         max-file: "2"
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-networks:
-  receiver:
-    external: true
-    name: ${RADAR_NETWORK:-adsb_adsb-net}
 volumes:
   radar-history:
-

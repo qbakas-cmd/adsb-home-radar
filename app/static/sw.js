@@ -1,4 +1,4 @@
-const version="adsb-console-0.9.4-v7";
+const version="adsb-console-0.9.5-v1";
 const shell=["/","/manifest.webmanifest","/static/radar-icon.svg","/static/console.css",
     "/static/console.js","/static/ui.js","/static/plots.js","/static/screens.js","/static/audio-alerts.js",
     "/static/visual.css","/static/airframes.js","/static/visual-views.js","/static/history-map.js",
@@ -7,7 +7,7 @@ const shell=["/","/manifest.webmanifest","/static/radar-icon.svg","/static/conso
     "/static/command-map.js","/static/beskidy-masthead.jpg",
     "/static/intelligence-views.js","/static/flight-route.js","/static/screensaver.css","/static/screensaver.js",
     "/static/ranking-flags.svg","/static/country-flag.js","/static/flight-telemetry.js","/static/flight-telemetry.css",
-    "/static/night.css","/static/type-manufacturers.js"];
+    "/static/night.css","/static/type-manufacturers.js","/static/setup.css","/static/setup-wizard.js","/static/setup-copy.js","/static/units.js"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(version).then(cache=>cache.addAll(shell))));
 self.addEventListener("activate",event=>event.waitUntil((async()=>{
     for(const key of await caches.keys()){

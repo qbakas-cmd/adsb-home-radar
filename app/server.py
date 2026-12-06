@@ -18,16 +18,19 @@ import collection
 import mqtt
 import operations
 import visual_data
+import station_config
 from collections import OrderedDict
 from collector import connect, status
 from metadata import lookup, military_flag
 
 STATIC = Path(__file__).with_name("static")
 AUDIO = Path(os.environ.get("RADAR_AUDIO_DIR", "/audio"))
+PANORAMA = Path(os.environ.get("RADAR_PANORAMA", "/branding/panorama.jpg"))
 MAP_QUERY = threading.BoundedSemaphore(1)
 COMMAND_QUERY = threading.Lock()
 COMMAND_CACHE = (0, None)
 RANKING_QUERY = threading.BoundedSemaphore(1)
+SETUP_QUERY = threading.BoundedSemaphore(1)
 MAP_CACHE = OrderedDict()
 
 
@@ -60,7 +63,8 @@ class Handler(BaseHTTPRequestHandler):
         actions = {"/api/site": operations.save_site, "/api/favorites": operations.save_favorite,
                    "/api/import": operations.import_frame, "/api/collector-rules": collection.save_rules}
         action = actions.get(self.path)
-        if action is None:
+        setup_action = self.path in ("/api/setup/test","/api/setup/save","/api/setup/export")
+        if action is None and not setup_action:
             self.send_error(404)
             return
         if self.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
@@ -77,6 +81,9 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(size))
             if not isinstance(data, dict):
                 raise ValueError("Oczekiwano obiektu JSON")
+            if setup_action:
+                self.handle_setup(data)
+                return
             with closing(connect()) as db, db:
                 db.execute("BEGIN IMMEDIATE")
                 result = action(db, data)
@@ -90,6 +97,35 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"error": "Nieprawidłowe dane lub format importu"}, 400)
             return
         self.send_json(result)
+
+    def handle_setup(self, data):
+        if not station_config.authorized(data.get("token")):
+            self.send_json({"error":"Nieprawidłowy klucz konfiguracji"},403)
+            return
+        if not SETUP_QUERY.acquire(blocking=False):
+            self.send_json({"error":"Trwa test lub zapis konfiguracji"},503)
+            return
+        try:
+            if self.path=="/api/setup/test":
+                result=station_config.probe(data)
+            elif self.path=="/api/setup/export":
+                with closing(connect()) as db:
+                    result=station_config.read(db,collector.FEED)
+            else:
+                config=data.get("config")
+                if not isinstance(config,dict):
+                    raise ValueError("Nieprawidłowy format konfiguracji")
+                checked=station_config.validate(config)
+                station_config.probe({"feed":checked["feed"]})
+                with closing(connect()) as db, db:
+                    result=station_config.save(db,config)
+                collector.configure(result)
+                result=station_config.public(result)
+            self.send_json(result)
+        except (ValueError,OSError) as error:
+            self.send_json({"error":str(error) if isinstance(error,ValueError) else "Brak połączenia z odbiornikiem"},400)
+        finally:
+            SETUP_QUERY.release()
 
     def do_HEAD(self):
         self.do_GET()
@@ -109,6 +145,8 @@ class Handler(BaseHTTPRequestHandler):
             filename = STATIC / "index.html"
         elif path in ("/sw.js", "/manifest.webmanifest"):
             filename = STATIC / path[1:]
+        elif path == "/panorama.jpg":
+            filename = PANORAMA
         elif re.fullmatch(r"/static/[a-z0-9-]+\.(js|css|svg|jpg)", path):
             filename = STATIC / path.rsplit("/", 1)[1]
         elif re.fullmatch(r"/audio/(military|rare|rescue|emergency|favorite|startup|offline|online|test)\.mp3", path):
@@ -130,7 +168,13 @@ class Handler(BaseHTTPRequestHandler):
                             "application/json", download="adsb-history.json")
             return
         if path=="/health":
-            result={**status, "mqtt": mqtt.state, "version":"0.9.4-beta"}
+            result={**status, "mqtt": mqtt.state, "version":station_config.VERSION}
+        elif path == "/api/setup":
+            with closing(connect()) as db:
+                result = station_config.public(station_config.read(db,collector.FEED))
+                result["panorama"] = PANORAMA.is_file() and PANORAMA.stat().st_size <= 4*1024*1024
+        elif path == "/api/version":
+            result = {"version":station_config.VERSION,"mode":"LOCAL","planned":station_config.PLANNED}
         elif path=="/api/feed":
             result=collector.current_feed()
             if result is None:
@@ -183,9 +227,10 @@ class Handler(BaseHTTPRequestHandler):
             day = datetime.now(collector.TZ).date().isoformat()
             with closing(connect()) as db:
                 location = operations.site(db)
+                site_set = db.execute("SELECT 1 FROM receiving_site WHERE singleton=1").fetchone()
                 detected = db.execute("SELECT count(*) FROM daily WHERE day=? AND hex!='000000'", (day,)).fetchone()[0]
             result = {"day": day, "detected": detected, "timezone": collector.TZ_NAME,
-                      "weather_location": {key: round(location[key], 2) for key in ("lat", "lon")}}
+                      "weather_location": {key: round(location[key], 2) for key in ("lat", "lon")} if site_set else None}
         elif path == "/api/favorites":
             with closing(connect()) as db:
                 result = [r[0] for r in db.execute("SELECT hex FROM favorites ORDER BY hex")]

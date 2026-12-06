@@ -1,0 +1,20 @@
+.setup-wizard { width:min(660px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:1px solid #347a89;border-radius:20px;padding:0;background:#071e2b;color:#e5f5ff }
+.setup-wizard::backdrop { background:#020b14e8 }
+.setup-frame { padding:clamp(16px,4vw,36px);background:radial-gradient(ellipse at 8% 2%,#123b4c,#071c29 57%) }
+.setup-brand { display:flex;align-items:center;gap:12px;color:#a6fff6;font:700 1.3rem var(--instrument) }
+.setup-frame progress { width:100%;height:8px;margin:16px 0;accent-color:#58e5d7 }
+.setup-card { display:grid;gap:8px;min-width:0 }
+.setup-card>button { justify-self:start }
+.setup-card h1 { margin:0;color:#e5f8fe;font:750 clamp(1.6rem,6vw,2.4rem) var(--instrument) }
+.setup-card p { margin:0;overflow-wrap:anywhere }
+.setup-step { color:#ffd27b }
+.setup-card label { display:grid;gap:4px }
+.setup-card input,.setup-card select { width:100% }
+.setup-modes { list-style:none;padding:0;margin:0;display:grid;gap:7px }
+.setup-modes li { display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid #2a6473;border-radius:9px;padding:9px }
+.setup-nav { margin-top:14px;justify-content:flex-end }
+.setup-message { min-height:1em;margin:10px 0 0;color:#ffdca0 }
+:root[data-panorama=neutral] .command-scenery { background-image:radial-gradient(ellipse at 60% 100%,#164253,#051a2a 64%) }
+:root[data-panorama=neutral] .saver-panorama { background:radial-gradient(ellipse at 50% 20%,#123647,#041422 68%,#030d16) }
+:root[data-panorama=custom] .command-scenery { background-image:url("/panorama.jpg") }
+:root[data-panorama=custom] .saver-panorama { background-image:linear-gradient(180deg,#06152246,#03131dda 68%,#030d16),url("/panorama.jpg") }

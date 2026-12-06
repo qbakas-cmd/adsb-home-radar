@@ -3,6 +3,7 @@ import {svg,geometry} from "./plots.js";
 import {identify,airlineBadge,photo} from "./airframes.js";
 import {flag} from "./country-flag.js";
 import {typeManufacturers} from "./type-manufacturers.js";
+import {aircraftAltitude,aircraftSpeed,aircraftDistance} from "./units.js";
 
 const missing="Niedostępne";
 const text=v=>typeof v==="string"&&v.trim()?v.trim():missing;
@@ -111,18 +112,19 @@ export function showTelemetry(root,initial,signal){
         model.textContent=[id.model||id.type,id.registration,id.hex.toUpperCase()].filter(Boolean).join(" · ");
         const maker=plane.manufacturer||(Object.hasOwn(typeManufacturers,id.type)?typeManufacturers[id.type]:null);
         identity.fields[4].title=!plane.manufacturer&&maker?"Źródło: wykaz typu ICAO "+id.type:"";
-        const alt=plane.alt_baro==="ground"?"Na ziemi":measure(plane.alt_baro,.3048,"m");
-        const speed=measure(plane.gs,1.852,"km/h"),rate=vertical(plane);
+        const formatted=(format,input)=>Number.isFinite(input)?format(input):missing;
+        const alt=plane.alt_baro==="ground"?"Na ziemi":formatted(aircraftAltitude,plane.alt_baro);
+        const speed=formatted(aircraftSpeed,plane.gs),rate=vertical(plane);
         [alt,speed,rate.label].forEach((result,index)=>readings[index].textContent=result);
         identity.update([text(plane.flight),id.hex.toUpperCase(),text(id.registration),text(id.model||id.type),
             text(maker),text(id.operator),text(plane.country)]);
         flag(identity.fields[6],plane.country_code);
         flight.update([alt,
-            measure(plane.alt_geom,.3048,"m"),speed,measure(plane.ias,1.852,"km/h"),
-            measure(plane.tas,1.852,"km/h"),number(plane.mach,3),rate.detail,
+            formatted(aircraftAltitude,plane.alt_geom),speed,formatted(aircraftSpeed,plane.ias),
+            formatted(aircraftSpeed,plane.tas),number(plane.mach,3),rate.detail,
             measure(plane.track,1,"°",1),measure(plane.true_heading,1,"°",1),measure(plane.mag_heading,1,"°",1),
             hasPosition?plane.lat.toFixed(5)+"°, "+plane.lon.toFixed(5)+"°":missing,
-            hasPosition?measure(geometry(state.site,plane).km,1,"km",1):missing]);
+            hasPosition?aircraftDistance(geometry(state.site,plane).km):missing]);
         weather.update([measure(plane.oat,1,"°C",1),measure(plane.tat,1,"°C",1),measure(plane.ws,1.852,"km/h"),
             angle===null?missing:number(angle)+"° · z "+bearings[Math.round(angle/45)%8]]);
         arrow.setAttribute("visibility",angle===null?"hidden":"visible");

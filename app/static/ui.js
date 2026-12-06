@@ -1,12 +1,19 @@
 export const settings = {theme:"control", range:100, rotation:0, alertsRange:50, volume:70,
-    quiet:false, quietSchedule:true, quietFrom:22, quietTo:6, nightFrom:21, nightTo:6, nightBrightness:55, autoNight:false, timeLocal:false, radarCycle:false, idle:5, cities:true, kioskSpotlight:true, radarTiles:true, radarFloating:false, stationName:"Beskidy", receiverLabel:"Odbiornik ADS-B",
+    quiet:false, quietSchedule:true, quietFrom:22, quietTo:6, nightFrom:21, nightTo:6, nightBrightness:55, autoNight:false, timeLocal:false, radarCycle:false, idle:5, cities:true, kioskSpotlight:true, radarTiles:true, radarFloating:false, stationName:"Stacja ADS-B", receiverLabel:"Odbiornik ADS-B",
     military:true, rare:true, rescue:true, emergency:true, favorite:true, logEvents:true};
+const savedKeys=new Set();
 try {
     const saved=JSON.parse(localStorage.getItem("adsbConsole")||"{}");
-    for(const key of Object.keys(settings))if(typeof saved[key]===typeof settings[key])settings[key]=saved[key];
+    for(const key of Object.keys(settings))if(typeof saved[key]===typeof settings[key]){
+        settings[key]=saved[key];savedKeys.add(key);
+    }
 } catch {}
+export function stationDefault(key,value){
+    if(!savedKeys.has(key)&&typeof value===typeof settings[key])settings[key]=value;
+}
 export function set(key,value) {
     settings[key]=value;
+    savedKeys.add(key);
     try{localStorage.setItem("adsbConsole",JSON.stringify(settings));}catch{}
 }
 export const $=id=>document.getElementById(id);
@@ -92,7 +99,7 @@ export function applyTheme(){
     const intensity=night?Math.max(20,Math.min(100,settings.nightBrightness))/100:1;
     root.style.setProperty("--night-light",intensity);
 }
-export const state={site:{lat:50.2649,lon:19.0238,alt:250},aircraft:[],favorites:new Set(),trails:new Map(),alerts:[],
+export const state={site:{lat:0,lon:0,alt:0},units:"metric",timezone:undefined,aircraft:[],favorites:new Set(),trails:new Map(),alerts:[],
     health:{}, selected:"", replay:"", refresh:null, metadata:new Map()};
 
 export async function metadata(hex,signal){

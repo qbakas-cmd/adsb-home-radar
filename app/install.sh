@@ -1,0 +1,146 @@
+#!/bin/sh
+set -eu
+umask 077
+
+SOURCE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+INSTALL=${FLIGHT_CENTER_HOME:-/opt/adsb-flight-center}
+PROJECT=${FLIGHT_CENTER_PROJECT:-adsb-flight-center}
+SERVICE=radar-history
+
+die() { printf '%s\n' "$*" >&2; exit 1; }
+compose() {
+    if [ -f "$INSTALL/compose.override.yaml" ]; then
+        docker compose --project-directory "$INSTALL" --env-file "$INSTALL/.env" -p "$PROJECT" \
+            -f "$INSTALL/compose.yaml" -f "$INSTALL/compose.override.yaml" "$@"
+    else
+        docker compose --project-directory "$INSTALL" --env-file "$INSTALL/.env" -p "$PROJECT" -f "$INSTALL/compose.yaml" "$@"
+    fi
+}
+
+require_tools() {
+    case "$(uname -m)" in x86_64|aarch64|arm64) ;; *) die "Wymagana architektura AMD64 albo ARM64." ;; esac
+    command -v docker >/dev/null 2>&1 || die "Zainstaluj Docker Engine i plugin Docker Compose."
+    docker compose version >/dev/null || die "Wymagany jest plugin Docker Compose."
+    docker info >/dev/null || die "Brak dostępu do działającego Dockera."
+}
+
+managed() {
+    [ -f "$INSTALL/.flight-center" ] && [ "$(cat "$INSTALL/.flight-center")" = "$PROJECT" ] ||
+        die "Katalog nie jest zarządzaną instalacją tego projektu."
+    [ -r "$INSTALL/.env" ] && [ -r "$INSTALL/.image" ] || die "Brak plików instalacji."
+    RADAR_IMAGE=$(cat "$INSTALL/.image")
+    export RADAR_IMAGE
+}
+
+port_free() {
+    case "$1" in ''|*[!0-9]*) die "Port musi być liczbą 1–65535." ;; esac
+    [ "$1" -ge 1 ] && [ "$1" -le 65535 ] || die "Port musi być liczbą 1–65535."
+    command -v ss >/dev/null 2>&1 || die "Do sprawdzania portów potrzebny jest pakiet iproute2."
+    if [ -n "$(ss -H -ltn "sport = :$1")" ]; then die "Port $1 jest zajęty. Ustaw FLIGHT_CENTER_PORT."; fi
+}
+
+wait_healthy() {
+    attempt=0
+    while [ "$attempt" -lt 12 ]; do
+        if compose exec -T "$SERVICE" python -c 'from urllib.request import urlopen; urlopen("http://127.0.0.1:8090/health",timeout=2).close()' >/dev/null 2>&1; then
+            return 0
+        fi
+        attempt=$((attempt+1))
+        sleep 2
+    done
+    return 1
+}
+
+start() {
+    compose up -d --no-deps --no-build --pull never "$SERVICE" && wait_healthy
+}
+
+backup() {
+    container=$(compose ps -q "$SERVICE")
+    [ -n "$container" ] || die "Do kopii online potrzebny jest uruchomiony kontener."
+    mkdir -p "$INSTALL/backups"
+    BACKUP=$(mktemp -d "$INSTALL/backups/flight-center-$(date +%Y%m%d-%H%M%S)-XXXXXX")
+    cp "$INSTALL/.env" "$INSTALL/compose.yaml" "$INSTALL/.image" "$BACKUP/"
+    if [ -f "$INSTALL/compose.override.yaml" ]; then cp "$INSTALL/compose.override.yaml" "$BACKUP/"; fi
+    compose config > "$BACKUP/compose.resolved.yaml"
+    remote="/tmp/$(basename "$BACKUP").sqlite"
+    docker exec "$container" python /app/maintenance.py "$remote"
+    docker cp "$container:$remote" "$BACKUP/history.sqlite"
+    docker exec "$container" rm -- "$remote"
+    test -s "$BACKUP/history.sqlite"
+    (cd "$BACKUP" && sha256sum history.sqlite > history.sqlite.sha256 && sha256sum -c history.sqlite.sha256)
+    PREVIOUS="adsb-flight-center:$(basename "$BACKUP")"
+    docker image tag "$(docker inspect -f '{{.Image}}' "$container")" "$PREVIOUS"
+    printf '%s\n' "$PREVIOUS" > "$BACKUP/rollback-image"
+    printf 'Kopia i poprzedni obraz: %s\n' "$BACKUP"
+}
+
+build_image() {
+    suffix=$(date +%Y%m%d%H%M%S)-$$
+    NEXT_IMAGE="adsb-flight-center:build-$suffix"
+    docker build -t "$NEXT_IMAGE" "$SOURCE"
+    [ "$(docker image inspect -f '{{.Config.User}}' "$NEXT_IMAGE")" = 10001:10001 ] || die "Nieprawidłowy użytkownik obrazu."
+}
+
+require_tools
+case "${1:-}" in
+    install)
+        [ ! -e "$INSTALL" ] || die "Katalog już istnieje. Wybierz inny FLIGHT_CENTER_HOME lub użyj update."
+        [ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT")" ] || die "Projekt Compose już istnieje."
+        if docker volume inspect "${PROJECT}_radar-history" >/dev/null 2>&1; then die "Wolumen projektu już istnieje."; fi
+        port=${FLIGHT_CENTER_PORT:-8090}
+        port_free "$port"
+        build_image
+        mkdir "$INSTALL"
+        mkdir "$INSTALL/audio" "$INSTALL/branding"
+        # UID 10001 needs traversal only. Private audio and images can stay root-owned.
+        chmod 755 "$INSTALL/audio" "$INSTALL/branding"
+        cp "$SOURCE/compose.yaml" "$INSTALL/"
+        token=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
+        printf 'RADAR_PORT=%s\nRADAR_SETUP_TOKEN=%s\n' "$port" "$token" > "$INSTALL/.env"
+        printf '%s\n' "$PROJECT" > "$INSTALL/.flight-center"
+        printf '%s\n' "$NEXT_IMAGE" > "$INSTALL/.image"
+        managed
+        start || die "Start nie powiódł się. Sprawdź logi projektu."
+        printf 'Otwórz http://127.0.0.1:%s\nOdczytaj klucz: grep ^RADAR_SETUP_TOKEN= "%s/.env"\n' "$port" "$INSTALL"
+        ;;
+    backup)
+        managed
+        backup
+        ;;
+    update)
+        managed
+        backup
+        build_image
+        RADAR_IMAGE=$NEXT_IMAGE
+        if start; then
+            printf '%s\n' "$RADAR_IMAGE" > "$INSTALL/.image"
+        else
+            RADAR_IMAGE=$PREVIOUS
+            start || die "Aktualizacja i powrót nie powiodły się. Kopia: $BACKUP"
+            die "Nowy obraz nie wystartował. Przywrócono poprzedni obraz."
+        fi
+        ;;
+    rollback)
+        managed
+        ref=${2:-}
+        [ -n "$ref" ] && [ -f "$ref/rollback-image" ] || die "Podaj katalog kopii z rollback-image."
+        RADAR_IMAGE=$(cat "$ref/rollback-image")
+        docker image inspect "$RADAR_IMAGE" >/dev/null
+        start || die "Poprzedni obraz nie wystartował."
+        printf '%s\n' "$RADAR_IMAGE" > "$INSTALL/.image"
+        ;;
+    uninstall)
+        managed
+        compose stop "$SERVICE"
+        compose rm -f "$SERVICE"
+        printf 'Usunięto kontener. Zachowano wolumen, konfigurację i kopie w %s.\n' "$INSTALL"
+        ;;
+    start)
+        managed
+        start || die "Start nie powiódł się."
+        ;;
+    *)
+        die "Użycie: sh app/install.sh install|start|backup|update|rollback KATALOG_KOPII|uninstall"
+        ;;
+esac

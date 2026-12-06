@@ -48,6 +48,11 @@ export function screensaver(){
     }
 
     async function updateWeather(location,signal,now){
+        if(!location){
+            weather=null;weatherKey="";nextWeather=0;renderWeather(now);
+            weatherNote.textContent="Ustaw lokalizację stacji";
+            return;
+        }
         const key=location.lat+","+location.lon;
         if(key!==weatherKey){weatherKey=key;weather=null;nextWeather=0;}
         if(now<nextWeather){renderWeather(now);return;}

@@ -42,6 +42,9 @@ class BetaTests(unittest.TestCase):
         patch.object(maintenance, "DB", str(self.db)).start()
         patch.dict(collector.status, collector.status.copy()).start()
         collector.init()
+        with closing(collector.connect()) as db, db:
+            import operations
+            operations.save_site(db,{"lat":50.2649,"lon":19.0238,"alt":250})
 
     def test_existing_database_and_non_destructive_defaults(self):
         old_time = int(time.time()) - 90 * 86400
