@@ -1,7 +1,6 @@
 * { box-sizing:border-box }
 :root { color-scheme:dark; --bg:#070e19; --rail:#0a1322; --surface:#0d1929; --surface2:#101e31; --line:#21364c; --text:#e3eefb; --muted:#91a9c1; --accent:#4fe4d2; --warning:#f8bf71; --danger:#ff7886; --radar:#071522; font:14px "Segoe UI",system-ui,sans-serif }
 :root[data-theme=beskidy] { --bg:#091717;--rail:#0c1e1e;--surface:#102826;--surface2:#142e2b;--line:#294742;--accent:#a8e7ae;--radar:#0a2021 }
-:root[data-theme=night] { --bg:#100a11;--rail:#160d17;--surface:#1c1120;--surface2:#231525;--line:#3a233f;--accent:#faa7b2;--text:#e0cbd9;--muted:#b89aaf;--radar:#130d18 }
 body { margin:0;background:var(--bg);color:var(--text);min-width:320px }
 a { color:var(--accent);text-decoration:none }
 button,input,select { font:inherit;color:var(--text);background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:8px 11px }

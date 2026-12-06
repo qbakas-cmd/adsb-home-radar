@@ -102,6 +102,13 @@ export function options(root,signal){
     toggle(style,"Automatyczny motyw nocny","autoNight");
     number(style,"Początek trybu nocnego","nightFrom",0,23);
     number(style,"Koniec trybu nocnego","nightTo",0,23);
+    const brightness=control(style,"Jasność nocna",{type:"range",value:settings.nightBrightness,min:20,max:100,step:1});
+    const brightnessValue=el(brightness.parentElement,"output",brightness.value+"%");
+    brightness.oninput=()=>{
+        set("nightBrightness",Number(brightness.value));
+        brightnessValue.textContent=brightness.value+"%";
+        applyTheme();
+    };
     const kiosk=section(grid,"Kiosk i wygaszacz");
     number(kiosk,"Wygaszacz po minutach (0 wyłącza)","idle",0,120);
     toggle(kiosk,"Automatyczny wybór ciekawych samolotów w kiosku","kioskSpotlight");

@@ -6,7 +6,6 @@
     --instrument:"Bahnschrift","Segoe UI",sans-serif;
 }
 :root[data-theme=beskidy] { --bg:#031415;--surface:#092429;--surface2:#0a3135;--rail:#061e20;--line:#1a5557;--accent:#89ffdf;--radar:#022025 }
-:root[data-theme=night] { --bg:#100811;--surface:#1a111e;--surface2:#271a29;--rail:#1b1020;--line:#55354b;--accent:#ffc0bf;--radar:#160d1b }
 body { font-family:"Segoe UI",Arial,sans-serif;background:var(--bg) }
 .sr-only { position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap }
 .command-mast { position:relative;display:flex;align-items:center;justify-content:space-between;height:var(--mast);padding:0 1.05vw;gap:12px;isolation:isolate;border-bottom:1px solid #166377;background:#03131d;z-index:8 }

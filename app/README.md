@@ -1,5 +1,9 @@
 # ADS-B Flight Center · Beta 0.9.4 Intelligence & Collection
 
+Radar Live sprawdza trasę zgłoszoną przez ADSBdb względem bieżącej pozycji i krótszego odcinka wielkiego koła między lotniskami. Próg ostrzeżenia wynosi 22% długości odcinka, z ograniczeniem do 175–550 km. Kurs służy wyłącznie jako dodatkowa wskazówka. Kontrola nie uwzględnia rzeczywistego planu lotu, międzylądowań ani przekierowań. Nazwy państw są lokalizowane według kodu ISO lotniska.
+
+Gdy brakuje producenta w metadanych samolotu, karta wyszukuje dokładny kod typu w lokalnej migawce [Aircraft Type Designators](https://github.com/AviationShop/aircraft-type-designators) na licencji CC0 1.0. Typy spoza wykazu pozostają bez wskazania producenta, jeśli baza stacji także go nie podaje.
+
 Zobacz [instrukcję aktualizacji i powrotu do 0.9.3](UPGRADE-094.md).
 
 ## Porównanie projektu i aplikacji

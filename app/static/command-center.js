@@ -2,7 +2,7 @@ import {el,button,link,chart,value,get,state,settings,set,select,favorite} from 
 import {scope,targets,geometry,altitude,color,svg,planePath,directions} from "./plots.js";
 import {identify,airlineBadge,photo} from "./airframes.js";
 import {radarCard} from "./visual-views.js";
-import {flightRoute} from "./flight-route.js";
+import {flightRoute,routeAgreement} from "./flight-route.js";
 import {alarmLabel,showTelemetry,sidePlane,vertical} from "./flight-telemetry.js";
 import {flag} from "./country-flag.js";
 
@@ -143,8 +143,21 @@ function routePanel(root,flight,signal){
     const panel=el(root,"section",undefined,"cc-flight-route");
     el(panel,"h3","Trasa według ADSBdb");
     const summary=el(panel,"p","Pobieranie trasy…","muted");
-    flightRoute(flight).then(route=>{
+    let route,plane,status;
+    function check(){
+        if(!status||!route)return;
+        const agreement=routeAgreement(route,plane);
+        const warning=Boolean(agreement?.unlikely);
+        panel.classList.toggle("cc-route-warning",warning);
+        status.hidden=Boolean(agreement&&!warning);
+        if(warning){
+            status.textContent="Trasa wątpliwa · ok. "+Math.round(agreement.distance)+" km od osi trasy"+
+                (agreement.heading?" · kurs rozbieżny":"");
+        }else status.textContent=agreement?"":"Brak danych do weryfikacji położenia";
+    }
+    flightRoute(flight).then(result=>{
         if(signal.aborted||!panel.isConnected)return;
+        route=result;
         if(!route){summary.textContent="Trasa niedostępna";return;}
         summary.remove();
         const row=el(panel,"div",undefined,"cc-route-airports");
@@ -160,7 +173,10 @@ function routePanel(root,flight,signal){
         airport(route.origin,"Wylot");
         sidePlane(el(row,"div",undefined,"cc-route-plane"));
         airport(route.destination,"Przylot");
+        status=el(panel,"p",undefined,"cc-route-status");
+        check();
     });
+    return current=>{plane=current;check();};
 }
 
 function selected(root,signal){
@@ -170,7 +186,7 @@ function selected(root,signal){
     const switcher=el(p,"div",undefined,"cc-aircraft-switch");
     let redrawList;
     let listMode=false, lastHex="", lastIdentity="", metrics=[], cardAbort, amount=0;
-    let verticalCell, silhouette, rateText, squawk, updateDetails, detailsHex, currentPlane;
+    let verticalCell, silhouette, rateText, squawk, updateDetails, detailsHex, currentPlane, updateRoute;
     const show=button(switcher,"Ruch w zasięgu",()=>{
         listMode=!listMode;
         sync();
@@ -189,7 +205,7 @@ function selected(root,signal){
             lastHex=next;lastIdentity=key;
             cardAbort?.abort();cardAbort=new AbortController();
             const render=AbortSignal.any([signal,cardAbort.signal]);
-            identity.replaceChildren();metrics=[];
+            identity.replaceChildren();metrics=[];updateRoute=null;
             if(!plane){
                 const empty=el(identity,"div",undefined,"cc-aircraft-empty");
                 icon(empty,"plane");
@@ -239,7 +255,7 @@ function selected(root,signal){
                     registration(detail);
                 }).catch(()=>{});
             }
-            if(!plane.demo&&plane.flight)routePanel(identity,plane.flight,render);
+            if(!plane.demo&&plane.flight)updateRoute=routePanel(identity,plane.flight,render);
             const panel=el(identity,"div",undefined,"cc-metrics");
             for(const [name,label] of [["altitude","Wysokość"],["speed","Prędkość"],["distance","Odległość"],["heading","Kierunek"]]){
                 const cell=el(panel,"div");icon(cell,name);const copy=el(cell,"div");el(copy,"span",label);
@@ -273,6 +289,7 @@ function selected(root,signal){
         silhouette.setAttribute("transform","rotate("+rate.angle+" 18 12)");
         const alarm=alarmLabel(plane.squawk);
         squawk.hidden=!alarm;squawk.textContent=alarm?plane.squawk:"";squawk.title=alarm||"";
+        updateRoute?.(plane);
         if(detailsHex===plane.hex)updateDetails?.(plane);
     }
     function update(shown,plane,choose){

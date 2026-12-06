@@ -1,5 +1,5 @@
 export const settings = {theme:"control", range:100, rotation:0, alertsRange:50, volume:70,
-    quiet:false, quietSchedule:true, quietFrom:22, quietTo:6, nightFrom:21, nightTo:6, autoNight:false, timeLocal:false, radarCycle:false, idle:5, cities:true, kioskSpotlight:true, radarTiles:true, radarFloating:false, stationName:"Beskidy", receiverLabel:"Odbiornik ADS-B",
+    quiet:false, quietSchedule:true, quietFrom:22, quietTo:6, nightFrom:21, nightTo:6, nightBrightness:55, autoNight:false, timeLocal:false, radarCycle:false, idle:5, cities:true, kioskSpotlight:true, radarTiles:true, radarFloating:false, stationName:"Beskidy", receiverLabel:"Odbiornik ADS-B",
     military:true, rare:true, rescue:true, emergency:true, favorite:true, logEvents:true};
 try {
     const saved=JSON.parse(localStorage.getItem("adsbConsole")||"{}");
@@ -85,7 +85,12 @@ export function timeWindow(from,to){
     return from!==to&&(from<to?h>=from&&h<to:h>=from||h<to);
 }
 export function applyTheme(){
-    document.documentElement.dataset.theme=settings.autoNight&&timeWindow(settings.nightFrom,settings.nightTo)?"night":settings.theme;
+    const root=document.documentElement;
+    const night=settings.theme==="night"||(settings.autoNight&&timeWindow(settings.nightFrom,settings.nightTo));
+    root.dataset.theme=settings.theme==="beskidy"?"beskidy":"control";
+    root.dataset.night=String(night);
+    const intensity=night?Math.max(20,Math.min(100,settings.nightBrightness))/100:1;
+    root.style.setProperty("--night-light",intensity);
 }
 export const state={site:{lat:50.2649,lon:19.0238,alt:250},aircraft:[],favorites:new Set(),trails:new Map(),alerts:[],
     health:{}, selected:"", replay:"", refresh:null, metadata:new Map()};
