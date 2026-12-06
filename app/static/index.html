@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#020c15">
+<title>ADS-B Flight Center · Beta 0.9.4</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/static/console.css">
+<link rel="stylesheet" href="/static/visual.css">
+<link rel="stylesheet" href="/static/experience.css">
+<link rel="stylesheet" href="/static/command.css">
+<link rel="stylesheet" href="/static/screensaver.css">
+</head>
+<body>
+<a class="skip" href="#screen">Przejdź do widoku</a>
+<header class="command-mast">
+    <div class="command-scenery" aria-hidden="true"></div>
+    <a class="command-brand" href="#radar">
+        <svg viewBox="0 0 74 66" aria-hidden="true">
+            <g fill="none" stroke="currentColor">
+                <circle cx="32" cy="33" r="29" stroke-width="1.5"/><circle cx="32" cy="33" r="20" opacity=".8"/>
+                <circle cx="32" cy="33" r="11" opacity=".8"/><path d="M3 33h58M32 4v58" opacity=".45"/>
+                <path d="M32 33 60 8M58 6a38 38 0 0 1 11 25" stroke-width="1.25"/>
+            </g>
+            <circle cx="32" cy="33" r="3" fill="currentColor"/>
+        </svg>
+        <span class="command-wordmark"><strong>ADS-B <em>FLIGHT</em> CENTER</strong><small>DOMOWA STACJA OBSERWACJI LOTNICZEJ</small></span>
+    </a>
+    <div class="command-header-tools">
+        <button id="nav-toggle" class="quiet-button" type="button" aria-controls="navigation" aria-expanded="false">☰ Menu</button>
+        <div class="command-station">
+            <svg viewBox="0 0 28 36" aria-hidden="true"><path d="M14 12 7 34m7-22 7 22M10 26h8m-7-6h6M10 14a5 5 0 1 1 8 0M6 17a10 10 0 1 1 16 0M3 20a14 14 0 1 1 22 0" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg>
+            <div><strong id="command-station-name">Beskidy</strong><small id="command-station-alt"></small></div>
+        </div>
+        <div class="command-clock"><time id="clock"></time><small id="command-local-date"></small></div>
+        <span class="sr-only"><i id="status-dot"></i><span id="status">Łączenie z odbiornikiem</span></span>
+        <details class="command-preferences">
+            <summary aria-label="Sterowanie konsolą" title="Sterowanie konsolą">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 3-.8 2.2-2 .9-2.2-.8-1.6 2.8 1.7 1.5v2.8l-1.7 1.5 1.6 2.8 2.2-.8 2 .9.8 2.2h3.2l.8-2.2 2-.9 2.2.8 1.6-2.8-1.7-1.5V9.6l1.7-1.5-1.6-2.8-2.2.8-2-.9-.8-2.2zM13 11a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" transform="translate(1 1)"/></svg>
+            </summary>
+            <div class="command-preference-menu">
+                <button id="sound" class="quiet-button" type="button">Włącz dźwięk</button>
+                <button id="fullscreen" class="quiet-button" type="button" aria-pressed="false">Pełny ekran</button>
+                <button id="kiosk" class="quiet-button" type="button">Kiosk</button>
+                <a class="button" href="#settings">Ustawienia</a>
+            </div>
+        </details>
+    </div>
+</header>
+<div class="shell">
+    <aside class="rail" id="main-rail" aria-label="Nawigacja główna">
+        <button id="nav-close" class="quiet-button" type="button" aria-label="Zwiń menu">×</button>
+        <nav id="navigation"></nav>
+        <div class="rail-foot"><span>ADS-B Flight Center</span><strong>Beta 0.9.4</strong></div>
+    </aside>
+    <div class="workspace"><main id="screen" tabindex="-1"></main></div>
+</div>
+<button id="exit-kiosk" class="quiet-button" type="button" hidden>Opuść kiosk · Esc</button>
+<aside id="notification" role="status" hidden></aside>
+<div id="saver" hidden role="dialog" aria-modal="true" aria-labelledby="saver-title">
+    <div class="saver-panorama" aria-hidden="true"></div>
+    <div class="saver-scope" aria-hidden="true"></div>
+    <section class="saver-console">
+        <header class="saver-brand"><img src="/static/radar-icon.svg" alt="" width="42" height="42">
+            <div><h2 id="saver-title">ADS-B Flight Center</h2><p id="saver-station"></p></div>
+        </header>
+        <div class="saver-time"><time id="saver-clock"></time><p id="saver-date"></p></div>
+        <div class="saver-telemetry">
+            <article class="saver-card saver-detections">
+                <h3>Samoloty wykryte dziś</h3>
+                <strong id="saver-count">—</strong>
+                <p id="saver-count-note">Unikalne egzemplarze · dzień stacji</p>
+            </article>
+            <article class="saver-card saver-weather">
+                <h3>Pogoda w okolicy radaru</h3>
+                <div class="saver-weather-reading"><svg id="saver-weather-icon" viewBox="0 0 32 32" width="38" height="38" aria-hidden="true"></svg>
+                    <strong id="saver-temperature">—</strong></div>
+                <p id="saver-weather-note">Oczekiwanie na dane</p>
+                <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>
+            </article>
+        </div>
+        <footer><button id="wake" type="button">Wróć do stacji</button></footer>
+    </section>
+</div>
+<script type="module" src="/static/console.js"></script>
+</body>
+</html>

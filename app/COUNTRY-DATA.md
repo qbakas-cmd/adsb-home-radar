@@ -1,0 +1,8 @@
+# Kraje rejestracji i przydziały ICAO w rankingach
+
+- Znaki narodowości odtworzono z [wykazu ICAO z 1 grudnia 2025 r.](https://www.icao.int/sites/default/files/airnavigation/NationalityMarks/Nationality_Marks_en.pdf) i porównano z [wykazem FAA 7340.2P](https://www.faa.gov/air_traffic/publications/atpubs/cnt_html/chap4_section_1.html). Zestawienie dotyczy opublikowanych znaków. Wspólne oznaczenia organizacji międzynarodowych nie wskazują jednego kraju. Nieobsługiwane formaty i oznaczenia wojskowe mogą pozostać bez klasyfikacji.
+- Zakresy 24-bitowe są migawką danych [tar1090](https://github.com/wiedehopf/tar1090/blob/master/html/flags.js), opartych m.in. na tabeli przydziałów z Annex 10 Vol. III. Szczegółowy zakres ma pierwszeństwo przed szerszym zakresem. Bloki tymczasowe i specjalne bez kodu kraju pozostają bez wskazania kraju.
+- Wspólny znak `B-` jest rozróżniany tylko przy zgodności formatu rejestracji z przydziałem adresu. Format tajwański opisuje [Taipei FIR AIP GEN 2.1](https://ais.caa.gov.tw/eaip/AIRAC%20AIP%20AMDT%2002-26_2026_05_14/eAIP/RC-GEN%202.1-en-GB.html). Sam HEX jest wskazówką dotyczącą przydziału. Sam znak rejestracyjny również nie zastępuje wpisu w aktualnym rejestrze państwowym.
+- Flagi lokalne pochodzą z [flag-icons 7.5.0](https://github.com/lipis/flag-icons/tree/v7.5.0). Tekst licencji MIT jest w `static/ranking-flags-LICENSE.txt`. Dla pozostałych krajów aplikacja korzysta z symboli flag obsługiwanych przez system.
+
+Aplikacja przelicza klasyfikację przy odczycie, również dla obserwacji sprzed aktualizacji. Rozbieżność rejestracji i przydziału jest widoczna w diagnostyce kraju. Dane rang, XP, przelotów i rejestracji w SQLite pozostają bez zmian.

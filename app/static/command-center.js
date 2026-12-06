@@ -1,0 +1,311 @@
+import {el,button,link,chart,value,get,state,settings,set,select,favorite} from "./ui.js";
+import {scope,targets,geometry,altitude,color,svg,planePath,directions} from "./plots.js";
+import {identify,airlineBadge,photo} from "./airframes.js";
+import {radarCard} from "./visual-views.js";
+import {flightRoute} from "./flight-route.js";
+
+const paths={
+    radar:"M12 12 20 4 M3 12a9 9 0 1 0 9-9 M7 12a5 5 0 1 0 5-5",
+    plane:"M22 3c-2-2-5 0-7 2l-3 3-7-2-3 2 6 4-3 4H2v2l4 1 1 3h2v-3l4-3 4 6 2-3-2-7 3-3c2-2 4-5 2-6z",
+    layers:"M12 2 2 7l10 5 10-5z M2 12l10 5 10-5 M2 17l10 5 10-5",
+    antenna:"M12 11 7 22m5-11 5 11m-8-4h6 M9 15h6 M9 11a4 4 0 1 1 6 0 M5 13a8 8 0 1 1 14 0",
+    trophy:"M7 3h10v5a5 5 0 0 1-10 0z M7 5H3v2a4 4 0 0 0 4 4 M17 5h4v2a4 4 0 0 1-4 4 M12 13v7m-5 1h10",
+    altitude:"M2 19 9 7l4 6 3-3 6 9z M7 11l2 2 2-2",
+    speed:"M3 19a9 9 0 1 1 18 0 M12 17l4-5 M6 16l2 1m10-1-2 1 M12 8v2",
+    distance:"M3 21 21 3m-7 0h7v7M3 14v7h7",
+    heading:"M3 11 22 3l-8 19-2-9z",
+    play:"M7 3 21 12 7 21z",
+    pin:"M12 22c4-5 8-9 8-13a8 8 0 0 0-16 0c0 4 4 8 8 13z M12 6a3 3 0 1 0 0 6 3 3 0 1 0 0-6",
+    star:"m12 2 3 7 7 .5-5.3 5 1.7 7-6.4-3.8-6.4 3.8 1.7-7L2 9.5 9 9z"
+};
+function icon(parent,name,cls="command-icon"){
+    const node=svg(parent,"svg",{class:cls,viewBox:"0 0 24 24","aria-hidden":true});
+    svg(node,"path",{d:paths[name],fill:"none",stroke:"currentColor","stroke-width":1.55,
+        "stroke-linecap":"round","stroke-linejoin":"round"});
+    return node;
+}
+function action(root,label,name,run,cls){
+    const b=button(root,undefined,run,cls);icon(b,name);el(b,"span",label);return b;
+}
+const integer=new Intl.NumberFormat("pl-PL");
+const count=v=>Number.isFinite(v)?integer.format(v):"—";
+const km=v=>Number.isFinite(v)?v.toFixed(1)+" km":"—";
+const record=(root,name,label)=>{
+    const row=el(root,"div",undefined,"cc-record");icon(row,name);el(row,"span",label);
+    return el(row,"strong","—");
+};
+function bars(root,css,label){
+    const drawing=chart(root,"0 0 240 50",label,css);
+    drawing.setAttribute("preserveAspectRatio","none");
+    const bars=[];
+    for(let i=0;i<48;i++)bars.push(svg(drawing,"rect",{x:i*5,y:49,width:3,height:0,rx:.5}));
+    return values=>{
+        const largest=Math.max(1,...values);
+        bars.forEach((rect,i)=>{
+            const height=values[i]?5+43*values[i]/largest:0;
+            rect.setAttribute("y",49-height);rect.setAttribute("height",height);
+        });
+    };
+}
+
+function receiverGraphic(root){
+    const mark=svg(root,"svg",{class:"cc-receiver-figure",viewBox:"0 0 96 62","aria-hidden":true});
+    const d=svg(mark,"defs"), gradient=svg(d,"linearGradient",{id:"sdr-housing",x1:"0",y1:"0",x2:"0",y2:"1"});
+    svg(gradient,"stop",{offset:"0%","stop-color":"#6c8c9a"});
+    svg(gradient,"stop",{offset:"37%","stop-color":"#324956"});
+    svg(gradient,"stop",{offset:"100%","stop-color":"#122631"});
+    svg(mark,"rect",{x:5,y:9,width:86,height:44,rx:9,fill:"#062433",stroke:"#257082"});
+    svg(mark,"path",{d:"M15 27 23 20h49l5 8v15H15Z",fill:"url(#sdr-housing)",stroke:"#476876"});
+    svg(mark,"path",{d:"M17 29h58M19 41h54",stroke:"#0b1c28",opacity:.8});
+    svg(mark,"rect",{x:77,y:31,width:7,height:7,rx:1,fill:"#c7a46d"});
+    svg(mark,"circle",{cx:22,cy:34,r:1.75,fill:"#49fcb8"});
+}
+function telemetry(root,footer,signal){
+    const column=el(root,"aside",undefined,"cc-telemetry");
+    function card(name,label,cls){
+        const p=el(column,"section",undefined,"cc-tile "+(cls||""));
+        const title=el(p,"div",undefined,"cc-tile-title");if(name)icon(title,name);
+        const heading=el(title,"h2",label);
+        return {p,title,heading};
+    }
+    const receiver=card(null,"Odbiornik","cc-receiver");
+    const light=el(null,"i",undefined,"cc-light");receiver.title.prepend(light);
+    const hardware=el(receiver.p,"div",undefined,"cc-device");
+    receiverGraphic(hardware);
+    const deviceCopy=el(hardware,"div");
+    el(deviceCopy,"strong",settings.receiverLabel||"Odbiornik ADS-B");
+    const last=el(deviceCopy,"small","Oczekiwanie na dane");
+    const traffic=card("plane","Ruch na żywo","cc-live");
+    const large=icon(traffic.p,"plane","cc-tile-watermark");
+    large.setAttribute("viewBox","0 0 24 24");
+    const line=el(traffic.p,"div",undefined,"cc-volume");
+    const active=el(line,"strong","—");el(line,"span","samoloty w zasięgu");
+    const today=card("layers","Dzisiejsza aktywność","cc-today");
+    const todayCount=el(today.p,"strong","—","cc-count is-amber");el(today.p,"small","wykrytych egzemplarzy");
+    const mini=bars(today.p,"cc-mini-bars","Ruch w ciągu ostatnich 24 godzin");
+    const reach=card("antenna","Zasięg stacji","cc-reach");
+    const limit=el(reach.p,"strong","—","cc-count");
+    const aim=svg(reach.p,"svg",{class:"cc-range-decor",viewBox:"-42 -42 84 84","aria-hidden":"true"});
+    for(const radius of [10,23,36])svg(aim,"circle",{r:radius,fill:"none",stroke:"#21cbd6","stroke-width":.6});
+    svg(aim,"path",{d:"M-36 0h72M0-36v72",stroke:"#2da2b0","stroke-width":.55});
+    svg(aim,"circle",{r:3,fill:"#53f9ed"});
+    const records=card("trophy","Rekordy dnia","cc-records");
+    const highest=record(records.p,"altitude","Najwyżej"),fastest=record(records.p,"speed","Najszybciej"),
+        closest=record(records.p,"distance","Najbliżej");
+    function countsBlock(name,title){
+        const block=el(footer,"section",undefined,"cc-footer-block");
+        const header=el(block,"h2");icon(header,name);el(header,"span",title);
+        const metrics=el(block,"div",undefined,"cc-footer-values");
+        return ["Egzemplarze","Modele","Przewoźnicy"].map(label=>{
+             const entry=el(metrics,"div");const value=el(entry,"strong","—");el(entry,"small",label);return value;
+        });
+    }
+    const dailyValues=countsBlock("plane","Dzisiaj w eterze"), totalValues=countsBlock("layers","Kolekcja");
+    const activity=el(footer,"section",undefined,"cc-footer-block cc-footer-activity");
+    el(activity,"h2","Ruch (ostatnie 24 h)");
+    const activityBars=bars(activity,"cc-activity-bars","Unikalne samoloty w przedziałach półgodzinnych");
+    let known=false;
+    async function read(){
+        try{
+            const payload=await get("/api/radar-summary",AbortSignal.any([signal,AbortSignal.timeout(6500)]));
+            if(signal.aborted)return;
+            known=true;
+            receiver.heading.textContent=payload.receiver.error?"Brak sygnału":"Odbiornik online";
+            light.classList.toggle("connected",!payload.receiver.error);
+            last.textContent=payload.receiver.last_success
+                ?"Ostatni zapis · "+new Date(payload.receiver.last_success*1000).toLocaleTimeString("pl-PL",{timeStyle:"short"})
+                :"Oczekiwanie na zapis";
+            todayCount.textContent=count(payload.detected);
+            highest.textContent=value(payload.highest,.3048,"m");
+            fastest.textContent=value(payload.fastest,1.852,"km/h");
+            closest.textContent=km(payload.closest);
+            limit.textContent=km(payload.range);
+            [payload.detected,payload.models,payload.airlines].forEach((v,i)=>dailyValues[i].textContent=count(v));
+            [payload.collection.airframes,payload.collection.model||0,payload.collection.airline||0].forEach((v,i)=>totalValues[i].textContent=count(v));
+            mini(payload.traffic);activityBars(payload.traffic);
+        }catch{}
+    }
+    void read();
+    const timer=setInterval(read,30000);
+    signal.addEventListener("abort",()=>clearInterval(timer),{once:true});
+    return qty=>{
+        active.textContent=state.connected?count(qty):"—";
+        if(state.connected!==undefined){
+            receiver.heading.textContent=state.connected?"Odbiornik online":"Brak sygnału";
+            light.classList.toggle("connected",Boolean(state.connected));
+        }else if(!known)receiver.heading.textContent="Łączenie z odbiornikiem";
+    };
+}
+
+function selected(root,signal){
+    const p=el(root,"section",undefined,"cc-aircraft");
+    const identity=el(p,"div",undefined,"cc-aircraft-content");
+    const list=el(p,"div",undefined,"cc-track-list");
+    const switcher=el(p,"div",undefined,"cc-aircraft-switch");
+    let redrawList;
+    let listMode=false, lastHex="", lastIdentity="", metrics=[], cardAbort, amount=0;
+    const show=button(switcher,"Ruch w zasięgu",()=>{
+        listMode=!listMode;
+        sync();
+        if(listMode)redrawList?.();
+    },"cc-subtle");
+    function sync(){
+        list.hidden=!listMode;identity.hidden=listMode;
+        show.textContent=listMode?"Karta samolotu":"Ruch w zasięgu · "+amount;
+        show.setAttribute("aria-expanded",listMode);
+    }
+    function render(plane){
+        const next=plane?.hex||"";
+        const key=plane?[plane.desc,plane.r,plane.flight,plane.operator,plane.airline].join("|"):"";
+        if(lastHex!==next||lastIdentity!==key||!identity.children.length){
+            lastHex=next;lastIdentity=key;
+            cardAbort?.abort();cardAbort=new AbortController();
+            const render=AbortSignal.any([signal,cardAbort.signal]);
+            identity.replaceChildren();metrics=[];
+            if(!plane){
+                const empty=el(identity,"div",undefined,"cc-aircraft-empty");
+                icon(empty,"plane");
+                el(empty,"h2","Wybierz samolot");
+                el(empty,"p","Po wybraniu znacznika pojawią się zdjęcie i parametry lotu.","muted");
+                return;
+            }
+            const id=identify(plane);
+            const mast=el(identity,"div",undefined,"cc-aircraft-mast");
+            el(mast,"h2",id.call);
+            let star=null, mainStar=null;
+            async function toggle(){
+                if(star.disabled)return;star.disabled=true;mainStar.disabled=true;
+                try{await favorite(plane.hex);mark();}catch{}finally{star.disabled=false;mainStar.disabled=false;}
+            }
+            function mark(){
+                const on=state.favorites.has(plane.hex);
+                [star,mainStar].forEach(b=>b.setAttribute("aria-pressed",on));
+                mainStar.lastChild.textContent=on?"Ulubiony":"Do ulubionych";
+            }
+            if(!plane.demo){
+                star=button(mast,undefined,toggle,"cc-aircraft-star");
+                icon(star,"star");star.setAttribute("aria-label","Zmień status ulubionego");
+            }
+            const org=el(identity,"div",undefined,"cc-aircraft-org");icon(org,"plane");
+            airlineBadge(org,id);if(!id.operator)el(org,"span","Przewoźnik nieustalony","muted");
+            if(!plane.demo)photo(identity,id,{lazy:false,large:true,signal:render});
+            const modelRow=el(identity,"div",undefined,"cc-model");icon(modelRow,"plane");
+            const labels=el(modelRow,"div");
+            const model=el(labels,"h3",id.model||id.type||"Model nierozpoznany");
+            const sub=el(labels,"p",[id.registration,id.type,id.hex.toUpperCase()].filter(Boolean).join(" · "));
+            if(!plane.demo&&(!id.model||!id.registration)){
+                get("/aircraft-db/aircraft/"+plane.hex,AbortSignal.any([render,AbortSignal.timeout(4000)])).then(data=>{
+                    if(!model.isConnected)return;
+                    const detail=identify(data,plane);
+                    model.textContent=detail.model||detail.type||model.textContent;
+                    sub.textContent=[detail.registration,detail.type,id.hex.toUpperCase()].filter(Boolean).join(" · ");
+                }).catch(()=>{});
+            }
+            if(!plane.demo&&plane.flight){
+                const routeLine=el(identity,"p",undefined,"route-line muted");routeLine.hidden=true;
+                flightRoute(plane.flight).then(route=>{if(route&&routeLine.isConnected&&!render.aborted){routeLine.textContent=route;routeLine.hidden=false;}});
+            }
+            const panel=el(identity,"div",undefined,"cc-metrics");
+            for(const [name,label] of [["altitude","Wysokość"],["speed","Prędkość"],["distance","Odległość"],["heading","Kierunek"]]){
+                const cell=el(panel,"div");icon(cell,name);const copy=el(cell,"div");el(copy,"span",label);
+                metrics.push(el(copy,"strong","—"));
+            }
+            if(!plane.demo){
+                const buttons=el(identity,"div",undefined,"cc-aircraft-actions");
+                mainStar=action(buttons,"Do ulubionych","star",toggle,"cc-main-star");
+                action(buttons,"Odtwórz","play",()=>{state.replay=plane.hex;location.hash="replay";});
+                action(buttons,"Karta","pin",()=>{state.catalogHex=plane.hex;location.hash="spot";});
+                mark();
+            }
+        }
+        if(!plane||!metrics.length)return;
+        const h=Number(plane.track);
+        const track=Number.isFinite(h)&&plane.track!==null
+            ?directions[Math.round(h/45)%8]+" ("+Math.round(h)+"°)":"—";
+        const data=[plane.alt_baro==="ground"?"Na ziemi":value(altitude(plane),1,"m"),
+            value(plane.gs,1.852,"km/h"),km(geometry(state.site,plane).km),track];
+        metrics.forEach((field,i)=>field.textContent=data[i]);
+    }
+    function update(shown,plane,choose){
+        amount=shown.length;sync();render(plane);
+        redrawList=()=>update(shown,plane,choose);
+        const scroll=list.scrollTop, focus=document.activeElement?.dataset?.track;
+        list.replaceChildren();
+        if(listMode)for(const target of shown){
+            const b=button(list,undefined,()=>{listMode=false;choose(target.hex);},"track cc-track");
+            b.dataset.track=target.hex;
+            b.setAttribute("aria-pressed",target.hex===state.selected);
+            const node=svg(b,"svg",{class:"icon",viewBox:"-12 -12 24 24","aria-hidden":true});
+            svg(node,"path",{d:planePath,fill:color(target),transform:"rotate(35)"});
+            const side=el(b,"span");el(side,"strong",target.flight||target.hex.toUpperCase());
+            el(side,"small",[target.t,value(altitude(target),1,"m")].filter(Boolean).join(" · "));
+            el(b,"small",km(geometry(state.site,target).km),"mono");
+            if(focus===target.hex)b.focus({preventScroll:true});
+        }
+        if(!shown.length)el(list,"p","Brak samolotów w zasięgu.","muted");
+        list.scrollTop=scroll;
+    }
+    signal.addEventListener("abort",()=>cardAbort?.abort(),{once:true});
+    return update;
+}
+export function radar(root,signal){
+    const composition=el(root,"div",undefined,"cc-composition");
+    const main=el(composition,"div",undefined,"cc-main");
+    const footer=el(composition,"footer",undefined,"cc-footer");
+    const station=telemetry(main,footer,signal);
+    const stage=el(main,"section",undefined,"cc-scope stage");
+    const plot=chart(stage,"-277 -277 554 554","Radar z rzeczywistym podkładem geograficznym","cc-radar-svg");
+    const controls=el(stage,"div",undefined,"cc-scope-controls");
+    select(controls,"Skala",[[20,"20 km"],[50,"50 km"],[100,"100 km"],[200,"200 km"],[400,"400 km"]],
+        settings.range,n=>{set("range",Number(n));draw();update();});
+    let floatingEnabled=Boolean(settings.radarFloating);
+    const compact=button(controls,"⌖",()=>{
+        floatingEnabled=!floatingEnabled;set("radarFloating",floatingEnabled);compact.setAttribute("aria-pressed",floatingEnabled);update();
+    },"cc-scope-pin");
+    compact.title="Karta pływająca";compact.setAttribute("aria-label","Karta pływająca");
+    compact.setAttribute("aria-pressed",floatingEnabled);
+    const demo=button(controls,"Zakończ DEMO",()=>state.stopDemo?.(),"cc-subtle");demo.hidden=true;
+    const sources=el(stage,"div",undefined,"cc-map-credit");
+    link(sources,"Natural Earth","https://www.naturalearthdata.com/","").target="_blank";
+    if(settings.radarTiles)link(sources,"© OpenStreetMap","https://www.openstreetmap.org/copyright","").target="_blank";
+    const floating=radarCard(stage,plot,signal);
+    const identity=selected(main,signal);
+    let drawing,cycleAt=0;
+    const cycle=button(controls,"Auto",()=>{set("radarCycle",!settings.radarCycle);cycleAt=0;update();},"cc-subtle");
+    cycle.setAttribute("aria-label","Automatyczna prezentacja samolotów");
+    const draw=()=>drawing=scope(plot,state.site,settings.range,settings.rotation,settings.cities);
+    function choose(hex){
+        state.selected=hex;state.autoSelected="";state.autoNext=Date.now()+45000;cycleAt=Date.now()+20000;update();
+    }
+    function update(){
+        const live=state.aircraft.map(p=>({p,km:geometry(state.site,p).km})).filter(x=>x.km<=settings.range).sort((a,b)=>a.km-b.km);
+        station(live.length);
+        const shown=live.slice(0,200).map(({p})=>p);
+        if(state.demoPlane&&geometry(state.site,state.demoPlane).km<=settings.range)shown.push(state.demoPlane);
+        demo.hidden=!state.demoPlane;
+        if(!shown.some(p=>p.hex===state.selected)&&!live.some(({p})=>p.hex===state.selected))state.selected=state.kiosk?"":(shown[0]?.hex||"");
+        cycle.setAttribute("aria-pressed",settings.radarCycle);
+        if(settings.radarCycle&&!state.kiosk&&shown.length&&Date.now()>=cycleAt){
+            cycleAt=Date.now()+14000;
+            const idx=shown.findIndex(p=>p.hex===state.selected);
+            state.selected=shown[(idx+1)%shown.length].hex;
+        }
+        const plane=shown.find(p=>p.hex===state.selected)||live.find(({p})=>p.hex===state.selected)?.p;
+        const trails=state.demoPlane?new Map([...state.trails,[state.demoPlane.hex,state.demoTrail]]):state.trails;
+        targets(drawing,plane&&!shown.includes(plane)?[...shown.slice(0,199),plane]:shown,trails,state.selected,settings.rotation,settings.range,choose);
+        identity(live.map(({p})=>p).concat(shown.filter(p=>p.demo)),plane,choose);
+        stage.classList.toggle("cc-spotlight",Boolean(plane&&state.kiosk&&state.autoSelected===plane.hex));
+        floating(floatingEnabled?plane:null);
+    }
+    draw();update();
+    const trailsReady=AbortSignal.any([signal,AbortSignal.timeout(4500)]);
+    get("/api/radar-trails",trailsReady).then(history=>{
+        if(trailsReady.aborted)return;
+        for(const [hex,points] of Object.entries(history)){
+            const combined=[...points,...(state.trails.get(hex)||[])];
+            state.trails.set(hex,combined.filter((p,i)=>!i||p.lat!==combined[i-1].lat||p.lon!==combined[i-1].lon).slice(-18));
+        }
+        update();
+    }).catch(()=>{});
+    return update;
+}
