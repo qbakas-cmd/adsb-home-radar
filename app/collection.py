@@ -6,29 +6,13 @@ import time
 from datetime import datetime, timedelta
 
 from operations import site
+from aircraft_countries import classify, country, name as country_name
 
 XP = {"airframe": 10, "model": 25, "airline": 30, "helicopter": 40,
       "military": 50, "rare": 100, "range": 50}
 DEFAULT_RULES = {"rare_models": ["A388", "B748", "BLCF", "A337", "A3ST", "AN22", "A124", "C5M"],
                  "far_km": 250}
 HELICOPTER = re.compile(r"^(?:EC\d|H\d|R22|R44|R66|B0[67]|B4[27]|S7[06]|S92|AW|A109|A139|AS3|MI[0-9])")
-PREFIX_COUNTRIES = (
-    (("SP-", "SN-"), "Polska"), (("D-",), "Niemcy"), (("OK-",), "Czechy"),
-    (("OM-",), "Słowacja"), (("HA-",), "Węgry"), (("OE-",), "Austria"),
-    (("HB-",), "Szwajcaria"), (("G-",), "Wielka Brytania"), (("EI-", "EJ-"), "Irlandia"),
-    (("F-",), "Francja"), (("PH-",), "Niderlandy"), (("OO-",), "Belgia"),
-    (("LX-",), "Luksemburg"), (("I-",), "Włochy"), (("EC-",), "Hiszpania"),
-    (("CS-",), "Portugalia"), (("SE-",), "Szwecja"), (("OH-",), "Finlandia"),
-    (("LN-",), "Norwegia"), (("OY-",), "Dania"), (("TF-",), "Islandia"),
-    (("YR-",), "Rumunia"), (("LZ-",), "Bułgaria"), (("SX-",), "Grecja"),
-    (("TC-",), "Turcja"), (("UR-",), "Ukraina"), (("RA-",), "Rosja"),
-    (("C-",), "Kanada"), (("VH-",), "Australia"), (("ZK-",), "Nowa Zelandia"),
-    (("JA",), "Japonia"), (("HL",), "Korea Południowa"), (("B-",), "Chiny / Tajwan"),
-    (("HS-",), "Tajlandia"), (("9V-",), "Singapur"), (("A6-",), "ZEA"),
-    (("A7-",), "Katar"), (("4X-",), "Izrael"), (("ET-",), "Etiopia"),
-    (("ZS-",), "RPA"), (("PR-", "PT-", "PP-", "PS-"), "Brazylia"),
-    (("XA-", "XB-", "XC-"), "Meksyk"), (("LV-",), "Argentyna"),
-)
 BADGES = (
     ("century", 100, "Pierwsza setka"), ("thousand", 1000, "1000 egzemplarzy"),
     ("military", 1, "Military Hunter"), ("night", 1, "Nocny łowca"),
@@ -226,26 +210,24 @@ def profile(db):
             "pending":pending,"rules":rules(db),"points":XP}
 
 
-def country(registration):
-    reg = registration.strip().upper()
-    if re.fullmatch(r"N[0-9][0-9A-Z]{0,4}",reg):
-        return "Stany Zjednoczone"
-    return next((name for prefixes,name in PREFIX_COUNTRIES if reg.startswith(prefixes)), "Nieustalony")
-
-
 RANKING_GROUPS = {"airlines":"airline", "models":"type", "countries":"country"}
 RANKING_METRICS = ("airframes", "detected_today", "flights_today", "flights_total")
 
 
-def ranking(db, now, timezone, metric="airframes", group=None, label=None, page=1):
+def ranking(db, now, timezone, metric="airframes", group=None, label=None, page=1, view=None, size=10):
     if (metric not in RANKING_METRICS or page < 1 or page > 10000
             or (group is None) != (label is None)
-            or (group is not None and (group not in RANKING_GROUPS or not label or len(label)>160))):
+            or (group is not None and (group not in RANKING_GROUPS or not label or len(label)>160))
+            or (view is not None and (view not in (*RANKING_GROUPS,"aircraft","rare") or group is not None))
+            or size not in (10,50)):
         raise ValueError("Invalid collection ranking")
     today = datetime.fromtimestamp(now, timezone).date()
     midnight = datetime.combine(today, datetime.min.time(), timezone).timestamp()
     tomorrow = datetime.combine(today + timedelta(days=1), datetime.min.time(), timezone).timestamp()
-    db.create_function("registration_country", 1, country, deterministic=True)
+    db.create_function("registration_country", 2, country, deterministic=True)
+    db.create_function("registration_code", 2, lambda r,h: classify(r,h)[0], deterministic=True)
+    db.create_function("allocation_code", 2, lambda r,h: classify(r,h)[1], deterministic=True)
+    db.create_function("country_diagnostic", 2, lambda r,h: classify(r,h)[2], deterministic=True)
     # Daily detections include aircraft already in range at midnight. A flight
     # belongs to its start day and may carry on into the next day's detections.
     db.execute("""CREATE TEMP TABLE ranking_aircraft AS WITH items AS (""" + IDENTITY + """
@@ -254,7 +236,10 @@ def ranking(db, now, timezone, metric="airframes", group=None, label=None, page=
             WHERE started>=? AND started<? GROUP BY hex
         )
         SELECT items.hex,items.registration,items.model,items.type,items.airline,items.first,items.last,
-            i.operator,registration_country(items.registration) country,1 airframes,
+            i.operator,registration_country(items.registration,items.hex) country,
+            registration_code(items.registration,items.hex) country_code,
+            allocation_code(items.registration,items.hex) allocation_code,
+            country_diagnostic(items.registration,items.hex) country_reason,1 airframes,
             (d.hex IS NOT NULL) detected_today,coalesce(flights.total,0) flights_today,
             items.sessions flights_total
         FROM items LEFT JOIN daily d ON d.hex=items.hex AND d.day=?
@@ -269,20 +254,44 @@ def ranking(db, now, timezone, metric="airframes", group=None, label=None, page=
             rows = db.execute("SELECT * FROM ranking_aircraft"+predicate+
                               f" ORDER BY {metric} DESC,flights_total DESC,last DESC,hex LIMIT 24 OFFSET ?",
                               (label,(page-1)*24))
-            return {"rows":[dict(row) for row in rows],"total":total,"page":page,"pages":pages}
+            return {"rows":[{**dict(row),"allocation_country":country_name(row["allocation_code"])}
+                            for row in rows],"total":total,"page":page,"pages":pages}
         groups = {}
+        limit, offset = (size+1,(page-1)*size) if view else (15,0)
+        more = False
+        totals = """count(*) airframes,sum(detected_today) detected_today,
+                    sum(flights_today) flights_today,sum(flights_total) flights_total"""
         for key, expression in RANKING_GROUPS.items():
-            description = ",max(nullif(trim(model),'')) model" if key == "models" else ""
-            groups[key] = [dict(row) for row in db.execute(f"""
-                SELECT {expression} label,count(*) airframes,sum(detected_today) detected_today,
-                    sum(flights_today) flights_today,sum(flights_total) flights_total{description}
-                FROM ranking_aircraft WHERE {expression}!='' GROUP BY label
-                ORDER BY {metric} DESC,airframes DESC,flights_total DESC,label LIMIT 15""")]
-        groups["aircraft"] = [dict(row) for row in db.execute(f"""
-            SELECT * FROM ranking_aircraft ORDER BY {metric} DESC,flights_total DESC,last DESC,hex LIMIT 15""")]
-        groups["rare"] = [dict(row) for row in db.execute("""
-            SELECT * FROM ranking_aircraft WHERE type IN (SELECT achievement FROM collection_awards WHERE kind='rare')
-            ORDER BY flights_total,first,hex LIMIT 15""")]
+            if view and view!=key:
+                continue
+            descriptor = {"models":",max(nullif(trim(model),'')) model,min(hex) representative_hex",
+                          "countries":",max(country_code) country_code"}.get(key,"")
+            criteria = "country_code IS NOT NULL" if key == "countries" else f"{expression}!=''"
+            rows = [dict(row) for row in db.execute(f"""
+                SELECT {expression} label,{totals}{descriptor}
+                FROM ranking_aircraft WHERE {criteria} GROUP BY label
+                ORDER BY {metric} DESC,airframes DESC,flights_total DESC,label LIMIT ? OFFSET ?""",(limit,offset))]
+            groups[key] = rows[:size] if view else rows
+            more |= bool(view and len(rows)>size)
+        for key in ("aircraft","rare"):
+            if view and view!=key:
+                continue
+            predicate = "WHERE type IN (SELECT achievement FROM collection_awards WHERE kind='rare')" if key=="rare" else ""
+            ordering = "flights_total,first,hex" if key=="rare" else f"{metric} DESC,flights_total DESC,last DESC,hex"
+            rows = [dict(row) for row in db.execute(f"""
+                SELECT * FROM ranking_aircraft {predicate} ORDER BY {ordering} LIMIT ? OFFSET ?""",(limit,offset))]
+            groups[key] = rows[:size] if view else rows
+            more |= bool(view and len(rows)>size)
+        if view in (None,"countries"):
+            groups["unknown_country"] = dict(db.execute(f"""
+                SELECT 'Nieustalony' label,{totals} FROM ranking_aircraft WHERE country_code IS NULL""").fetchone())
+            groups["country_diagnostics"] = [dict(row) for row in db.execute("""
+                SELECT country_reason reason,count(*) total,count(allocation_code) with_allocation
+                FROM ranking_aircraft WHERE country_code IS NULL OR country_reason='mismatch'
+                GROUP BY country_reason ORDER BY total DESC,reason""")]
+        groups.update(day=today.isoformat(),next_day=tomorrow,more=more)
+        if view:
+            return groups
         week = today - timedelta(days=today.weekday())
         def new(since):
             return [dict(row) for row in db.execute("""
@@ -297,8 +306,6 @@ def ranking(db, now, timezone, metric="airframes", group=None, label=None, page=
             chart[key] = chart.get(key,0)+1
         groups["timeline"] = [{"day":key,"aircraft":chart.get(key,0)} for key in
                               ((earliest+timedelta(days=i)).isoformat() for i in range(30))]
-        groups["day"] = today.isoformat()
-        groups["next_day"] = tomorrow
         return groups
     finally:
         db.execute("DROP TABLE ranking_aircraft")

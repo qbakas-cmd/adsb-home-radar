@@ -128,6 +128,18 @@ class CollectionTests(unittest.TestCase):
             self.assertEqual(p["counts"]["airframe"],1)
             self.assertTrue(next(b for b in p["badges"] if b["id"]=="night")["earned"])
 
+    def test_country_ranking_reclassifies_saved_aircraft_and_keeps_unknown_outside_results(self):
+        self.ingest([plane("4d2000",r="9H-TST",t="A20N"),plane("4d2001",t="A20N"),
+                     plane("899001",r="B-16701"),plane("780001",r="B-1234")])
+        with closing(collector.connect()) as db:
+            data=collection.ranking(db,self.now,timezone.utc,view="countries")
+            self.assertEqual({row["country_code"] for row in data["countries"]},{"MT","TW","CN"})
+            self.assertEqual(data["unknown_country"]["airframes"],1)
+            self.assertEqual(data["country_diagnostics"],[{"reason":"missing","total":1,"with_allocation":1}])
+            unknown=collection.ranking(db,self.now,timezone.utc,group="countries",label="Nieustalony")
+            self.assertEqual(unknown["rows"][0]["allocation_country"],"Malta")
+            self.assertEqual(unknown["rows"][0]["flights_total"],1)
+
 
 if __name__ == "__main__":
     unittest.main()

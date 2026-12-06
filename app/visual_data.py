@@ -119,7 +119,7 @@ CATALOG = """WITH items AS (
 
 
 def gallery(db, params):
-    db.create_function("registration_country",1,collection.country,deterministic=True)
+    db.create_function("registration_country",2,collection.country,deterministic=True)
     db.create_function("flight_category",4,flight_category,deterministic=True)
     page = max(1, min(100000, int(params.get("page", ["1"])[0])))
     where, args = [], []
@@ -147,7 +147,7 @@ def gallery(db, params):
     elif category in ("rescue","cargo","helicopter"):
         where.append("flight_category(type,callsign,airline,military)=?")
         args.append(category)
-    for key, expression in (("manufacturer","manufacturer"),("country","registration_country(registration)")):
+    for key, expression in (("manufacturer","manufacturer"),("country","registration_country(registration,hex)")):
         if params.get(key,[""])[0]:
             where.append(f"instr(lower({expression}),lower(?))>0")
             args.append(params[key][0][:100])
@@ -170,7 +170,7 @@ def gallery(db, params):
     page = min(page, max(1, math.ceil(count/size)))
     rows = db.execute(CATALOG+" SELECT * FROM items"+clause+f" ORDER BY {ordering},hex LIMIT ? OFFSET ?",
                       (*args, size, (page-1)*size))
-    return {"rows":[{**dict(row),"country":collection.country(row["registration"])} for row in rows],
+    return {"rows":[{**dict(row),"country":collection.country(row["registration"],row["hex"])} for row in rows],
             "total":count, "page":page, "pages":max(1,math.ceil(count/size))}
 
 
