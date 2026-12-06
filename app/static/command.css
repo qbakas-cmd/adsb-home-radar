@@ -256,9 +256,6 @@ body.kiosk .cc-footer { padding-right:115px }
 .cc-rank-list { list-style:none;padding:0;margin:0;display:grid;gap:4px }
 .cc-rank-row { --share:0%;display:grid;grid-template-columns:22px minmax(0,1.2fr) minmax(123px,1fr);align-items:center;gap:6px;min-height:31px;padding:4px 7px;border-radius:4px;border-left:1px solid #25677a;background:linear-gradient(90deg,#1dd8d125 0 var(--share),#062231 var(--share) 100%) }
 .cc-rank-row>small { color:#79dafa;font-variant-numeric:tabular-nums }
-.cc-rank-label { font-weight:650;overflow:hidden;text-overflow:ellipsis }
-.cc-rank-values { display:flex;gap:7px;align-items:center;justify-content:space-between;font:600 11px var(--instrument);white-space:nowrap;color:#c3e1ee }
-.cc-rank-values strong { color:#ffcf77 }
 [data-view=replay] .plot,#screen:has([data-view=heatmap]) .mapbox { border:1px solid #28758a;box-shadow:0 0 23px #13a0c520;background:#021520 }
 [data-view=replay] .plot { border-radius:7px 21px 7px 7px }
 [data-view=replay] input[type=range] { accent-color:#5ac8ff;min-width:clamp(95px,23vw,300px) }
@@ -302,12 +299,24 @@ body.kiosk .cc-footer { padding-right:115px }
 .ranking-podium img { max-width:100% }
 .ranking-podium button { text-align:left;overflow-wrap:anywhere;white-space:normal }
 .catalog-new { color:var(--accent) }
-.cc-rank-values .ranking-measure { display:grid;gap:2px;white-space:normal;text-align:right }
-.cc-rank-values .ranking-measure small { font-size:.72rem;max-width:10ch }
+.collection-ranking-panel { grid-column:1/-1;min-width:0 }
+.ranking-table { table-layout:fixed;min-width:590px;white-space:normal }
+.ranking-table th:first-child { width:36%;text-align:left }
+.ranking-table th:not(:first-child),.ranking-table td { text-align:right }
+.ranking-table thead th { padding-block:12px;color:#b9dbe9;font-size:.83rem;font-weight:650 }
+.ranking-table td { color:#e4f6fb;font:650 1rem var(--instrument);font-variant-numeric:tabular-nums }
+.ranking-table .ranking-selected { color:#ffcf77 }
+.ranking-table tbody tr:hover,.ranking-table tbody tr:focus-within { background:#103240 }
+.ranking-identity { display:flex;align-items:center;gap:8px;min-height:32px }
+.ranking-position { flex:none;color:#79dafa;font-variant-numeric:tabular-nums }
+.ranking-entry { display:inline-flex;align-items:center;gap:5px 8px;flex-wrap:wrap;text-align:left;color:#e4f6fb;font-size:.94rem;line-height:1.28;white-space:normal }
+.ranking-entry .airline-badge { white-space:normal;color:inherit }
+.ranking-entry .airline-badge img { flex:none }
+.ranking-model-code { color:#99c9d9;font:600 .78rem var(--instrument) }
+.ranking-track { height:2px;margin:3px 4px 2px 23px;border-radius:4px;background:#1a3e4c;overflow:hidden }
+.ranking-track span { display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#239e9c,#73f6e5) }
 .ranking-aircraft-dialog { width:min(940px,calc(100% - 24px));max-width:none }
 .ranking-aircraft-facts { margin:0;display:grid;grid-template-columns:1fr auto;gap:.35rem .65rem;font-size:.82rem }
 .ranking-aircraft-facts dt { color:var(--muted) }
 .ranking-aircraft-facts dd { margin:0;text-align:right }
-.cc-rank-row:has(.ranking-measure) { grid-template-columns:auto minmax(0,1fr);padding-block:7px }
-.cc-rank-row:has(.ranking-measure) .cc-rank-values { grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) }
 .collector-badge progress { width:100%;height:.45rem;accent-color:var(--badge-tint) }

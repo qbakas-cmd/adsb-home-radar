@@ -272,9 +272,10 @@ def ranking(db, now, timezone, metric="airframes", group=None, label=None, page=
             return {"rows":[dict(row) for row in rows],"total":total,"page":page,"pages":pages}
         groups = {}
         for key, expression in RANKING_GROUPS.items():
+            description = ",max(nullif(trim(model),'')) model" if key == "models" else ""
             groups[key] = [dict(row) for row in db.execute(f"""
                 SELECT {expression} label,count(*) airframes,sum(detected_today) detected_today,
-                    sum(flights_today) flights_today,sum(flights_total) flights_total
+                    sum(flights_today) flights_today,sum(flights_total) flights_total{description}
                 FROM ranking_aircraft WHERE {expression}!='' GROUP BY label
                 ORDER BY {metric} DESC,airframes DESC,flights_total DESC,label LIMIT 15""")]
         groups["aircraft"] = [dict(row) for row in db.execute(f"""

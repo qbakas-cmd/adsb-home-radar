@@ -168,31 +168,49 @@ function groupAircraft(root,key,row,metric,signal){
     dialog.showModal();close.focus();void load(1);
 }
 function grouped(root,title,rows,key,metric,open){
-    const panel=section(root,title);
+    const panel=section(root,title,"panel collection-ranking-panel");
     if(!rows.length){el(panel,"p","Brak zapisanych danych.","muted");return;}
-    const drill=row=>open(key,row);
+    function entry(root,row){
+        const action=button(root,undefined,()=>open(key,row),"plain-link ranking-entry");
+        if(key==="airlines")airlineBadge(action,identify({hex:"",airline:row.label,operator:name(row.label)}));
+        else if(key==="models"&&row.model&&row.model.toUpperCase()!==row.label.toUpperCase()){
+            el(action,"span",row.model);
+            el(action,"span",row.label,"ranking-model-code");
+        }else el(action,"span",row.label);
+    }
     const podium=el(panel,"div",undefined,"ranking-podium");
     rows.slice(0,3).forEach((row,index)=>{
         const card=el(podium,"article",undefined,"profile-metric");
         el(card,"strong","#"+(index+1));
-        if(key==="airlines")airlineBadge(card,identify({hex:"",airline:row.label}));
-        button(card,key==="airlines"?name(row.label):row.label,()=>drill(row),"plain-link");
+        entry(card,row);
         el(card,"small",rankingMetrics.find(([id])=>id===metric)[1]+" · "+number(row[metric]));
     });
-    const list=el(panel,"ol",undefined,"cc-rank-list");
+    const wrap=el(panel,"div",undefined,"table-wrap ranking-table-wrap");
+    wrap.tabIndex=0;
+    wrap.setAttribute("role","region");
+    wrap.setAttribute("aria-label",title+" · tabela");
+    const list=el(wrap,"table",undefined,"ranking-table");
+    const header=el(el(list,"thead"),"tr");
+    el(header,"th","Nazwa").scope="col";
+    for(const [key,label] of rankingMetrics){
+        const column=el(header,"th",label,key===metric?"ranking-selected":"");
+        column.scope="col";
+        if(key===metric)column.setAttribute("aria-sort","descending");
+    }
+    const tbody=el(list,"tbody");
     const max=Math.max(1,...rows.map(row=>row[metric]));
-    rows.forEach((row,index)=>{
-        const item=el(list,"li",undefined,"cc-rank-row");
-        item.style.setProperty("--share",Math.round(row[metric]*86/max)+"%");
-        el(item,"small",String(index+1).padStart(2,"0"));
-        button(item,key==="airlines"?name(row.label):row.label,()=>drill(row),"plain-link cc-rank-label");
-        const values=el(item,"div",undefined,"cc-rank-values");
-        for(const [key,label] of rankingMetrics){
-            const column=el(values,"span",undefined,"ranking-measure");
-            el(column,"small",label);
-            el(column,key===metric?"strong":"span",number(row[key]));
-        }
-    });
+    for(const [index,row] of rows.entries()){
+        const line=el(tbody,"tr");
+        const title=el(line,"th");
+        title.scope="row";
+        const identity=el(title,"div",undefined,"ranking-identity");
+        el(identity,"span",String(index+1).padStart(2,"0"),"ranking-position");
+        entry(identity,row);
+        const track=el(title,"div",undefined,"ranking-track");
+        track.setAttribute("aria-hidden","true");
+        el(track,"span").style.width=(row[metric]*100/max)+"%";
+        for(const [key] of rankingMetrics)el(line,"td",number(row[key]),key===metric?"ranking-selected":"");
+    }
 }
 function list(root,title,rows,dated=false){
     const panel=section(root,title);
