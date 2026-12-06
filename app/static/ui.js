@@ -1,0 +1,108 @@
+export const settings = {theme:"control", range:100, rotation:0, alertsRange:50, volume:70,
+    quiet:false, quietSchedule:true, quietFrom:22, quietTo:6, nightFrom:21, nightTo:6, nightBrightness:55, autoNight:false, timeLocal:false, radarCycle:false, idle:5, cities:true, kioskSpotlight:true, radarTiles:true, radarFloating:false, stationName:"Beskidy", receiverLabel:"Odbiornik ADS-B",
+    military:true, rare:true, rescue:true, emergency:true, favorite:true, logEvents:true};
+try {
+    const saved=JSON.parse(localStorage.getItem("adsbConsole")||"{}");
+    for(const key of Object.keys(settings))if(typeof saved[key]===typeof settings[key])settings[key]=saved[key];
+} catch {}
+export function set(key,value) {
+    settings[key]=value;
+    try{localStorage.setItem("adsbConsole",JSON.stringify(settings));}catch{}
+}
+export const $=id=>document.getElementById(id);
+export function el(parent, tag, content, cls) {
+    const node=document.createElement(tag);
+    if(content!==undefined)node.textContent=content;
+    if(cls)node.className=cls;
+    parent?.append(node);
+    return node;
+}
+export function button(root,label,action,cls){
+    const b=el(root,"button",label,cls);
+    b.type="button";b.onclick=action;
+    return b;
+}
+export function section(root,title,cls="panel"){
+    const p=el(root,"section",undefined,cls);
+    el(el(p,"div",undefined,"panel-head"),"h2",title);
+    return el(p,"div",undefined,"panel-body flow");
+}
+export function link(root,label,href,cls="button"){
+    const a=el(root,"a",label,cls);a.href=href;return a;
+}
+export function value(v,factor,unit) {
+    return Number.isFinite(v)?Math.round(v*factor).toLocaleString("pl-PL")+" "+unit:"—";
+}
+export const date=v=>v?new Date(v*1000).toLocaleString("pl-PL"):"—";
+export function table(root,headers,rows,choose){
+    const t=el(el(root,"div",undefined,"table-wrap"),"table");
+    const h=el(el(t,"thead"),"tr");
+    headers.forEach(text=>{el(h,"th",text).scope="col";});
+    const body=el(t,"tbody");
+    for(const row of rows){
+        const tr=el(body,"tr");
+        row.forEach((v,i)=>{
+            const cell=el(tr,"td");
+            if(i===0&&choose)button(cell,v,()=>choose(row));
+            else cell.textContent=v;
+        });
+    }
+}
+export function control(root,label,{type="number",value,min,max,step,action}){
+    const wrapper=el(root,"label",label+" ");
+    const input=el(wrapper,"input");
+    input.type=type;if(min!==undefined)input.min=min;if(max!==undefined)input.max=max;
+    if(step!==undefined)input.step=step;
+    if(type==="checkbox"){input.checked=value;wrapper.classList.add("toggle");}
+    else input.value=value;
+    if(action)input.onchange=()=>{if(input.reportValidity())action(type==="checkbox"?input.checked:type==="number"||type==="range"?Number(input.value):input.value);};
+    return input;
+}
+export function select(root,label,options,selected,change){
+    const picker=el(el(root,"label",label+" "),"select");
+    for(const [key,name] of options){const opt=el(picker,"option",name);opt.value=key;}
+    picker.value=selected;
+    picker.onchange=()=>change(picker.value);
+    return picker;
+}
+export async function get(path,signal){
+    const response=await fetch(path,{signal,cache:"no-store"});
+    if(!response.ok)throw Error(response.status);
+    return response.json();
+}
+export async function post(path,payload){
+    const result=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    if(!result.ok)throw Error(result.status);
+    return result.json();
+}
+export function chart(root,viewbox,label,cls="plot"){
+    const plot=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    plot.setAttribute("viewBox",viewbox);plot.setAttribute("role","img");
+    plot.setAttribute("aria-label",label);plot.classList.add(cls);root.append(plot);return plot;
+}
+export function timeWindow(from,to){
+    const h=new Date().getHours();
+    return from!==to&&(from<to?h>=from&&h<to:h>=from||h<to);
+}
+export function applyTheme(){
+    const root=document.documentElement;
+    const night=settings.theme==="night"||(settings.autoNight&&timeWindow(settings.nightFrom,settings.nightTo));
+    root.dataset.theme=settings.theme==="beskidy"?"beskidy":"control";
+    root.dataset.night=String(night);
+    const intensity=night?Math.max(20,Math.min(100,settings.nightBrightness))/100:1;
+    root.style.setProperty("--night-light",intensity);
+}
+export const state={site:{lat:50.2649,lon:19.0238,alt:250},aircraft:[],favorites:new Set(),trails:new Map(),alerts:[],
+    health:{}, selected:"", replay:"", refresh:null, metadata:new Map()};
+
+export async function metadata(hex,signal){
+    if(state.metadata.has(hex))return state.metadata.get(hex);
+    const data=await get("/aircraft-db/aircraft/"+hex,signal);
+    if(state.metadata.size>=400)state.metadata.delete(state.metadata.keys().next().value);
+    state.metadata.set(hex,data);return data;
+}
+export async function favorite(hex){
+    const {enabled}=await post("/api/favorites",{hex,enabled:!state.favorites.has(hex)});
+    if(enabled)state.favorites.add(hex);else state.favorites.delete(hex);
+    return enabled;
+}

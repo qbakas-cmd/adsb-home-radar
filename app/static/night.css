@@ -1,0 +1,31 @@
+@property --night-light { syntax:"<number>";inherits:true;initial-value:1 }
+:root {
+    transition:--night-light 520ms ease;
+    --night-shade:rgb(0 6 13 / calc((1 - var(--night-light)) * .78));
+}
+.workspace { background:linear-gradient(var(--night-shade),var(--night-shade)),radial-gradient(ellipse at 42% 31%,#06202b 0%,#02111b 55%,var(--bg) 100%) }
+.cc-composition { background:linear-gradient(var(--night-shade),var(--night-shade)),radial-gradient(ellipse at 47% 1%,#062531 0%,transparent 55%),#03141e }
+.cc-tile,.cc-aircraft,.cc-footer { box-shadow:inset 0 0 0 2000px var(--night-shade),inset 0 1px 14px #2ce3e811,0 5px 16px #0004 }
+.saver-console { box-shadow:inset 0 0 0 2000px var(--night-shade),0 24px 80px #02070fc9,inset 0 1px #80fbf54f }
+.flight-dialog { box-shadow:inset 0 0 0 2000px var(--night-shade) }
+.command-scenery { opacity:calc(.84 * var(--night-light)) }
+.cc-aircraft-content .airframe-photo img,.flight-hero .airframe-photo img {
+    filter:brightness(calc(.42 + .58 * var(--night-light)));
+}
+.command-sweep {
+    opacity:calc(.27 + .73 * var(--night-light));
+    animation-duration:calc(12s + 16s * (1 - var(--night-light)));
+}
+.scope-ring { filter:drop-shadow(0 0 calc(5px * var(--night-light)) #18d8df) }
+.cc-spotlight .scope-ring { filter:drop-shadow(0 0 calc(8px * var(--night-light)) #2affed) }
+.scope-outer { filter:drop-shadow(0 0 calc(17px * var(--night-light)) #169eaf35) }
+.scope-tiles { opacity:calc(.28 * var(--night-light)) }
+.command-brand svg,.rail nav a .icon { filter:drop-shadow(0 0 calc(5px * var(--night-light)) #14dfd53c) }
+.saver-panorama { opacity:calc(.3 + .7 * var(--night-light)) }
+.saver-scope { opacity:calc(.45 * var(--night-light)) }
+.saver-scope::after { animation-duration:calc(34s + 24s * (1 - var(--night-light))) }
+.saver-time time { text-shadow:0 0 calc(24px * var(--night-light)) #31e7de53 }
+@media (prefers-reduced-motion:reduce) {
+    :root { transition:none }
+    .command-sweep,.saver-scope::after { animation:none }
+}

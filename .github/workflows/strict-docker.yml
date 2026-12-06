@@ -1,0 +1,16 @@
+name: Strict Docker permissions
+on:
+  pull_request:
+    branches: [app-v1]
+    paths: ['app/**', '.github/workflows/strict-docker.yml']
+permissions:
+  contents: read
+jobs:
+  unprivileged-boot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest -v
+        working-directory: app
+      - run: sh app/test_strict_docker.sh

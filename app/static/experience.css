@@ -1,0 +1,104 @@
+/* Radar & Spotter Experience */
+#nav-toggle,#nav-close { display:none }
+.app-fullscreen.rail-expanded #nav-close { display:block;position:absolute;right:9px;top:15px;width:28px;height:28px;padding:0;font-size:18px;line-height:24px }
+.app-fullscreen #nav-toggle { display:inline-flex;align-items:center;white-space:nowrap }
+.app-fullscreen .shell { display:grid;grid-template-columns:58px minmax(0,1fr) }
+.app-fullscreen .rail { width:58px;padding:12px 6px;z-index:6 }
+.app-fullscreen .rail nav a { justify-content:center;padding:8px 4px }
+.app-fullscreen .rail nav a span,.app-fullscreen .brand span,.app-fullscreen .rail-foot { display:none }
+.app-fullscreen .brand { padding:2px 3px 14px }
+.app-fullscreen.rail-expanded .rail { width:224px;background:var(--rail);box-shadow:14px 0 42px #0008 }
+.app-fullscreen.rail-expanded .rail nav a { justify-content:flex-start;padding:8px 10px }
+.app-fullscreen.rail-expanded .rail nav a span,.app-fullscreen.rail-expanded .brand span { display:inline }
+.app-fullscreen .topbar { justify-content:flex-start;gap:14px }
+.app-fullscreen .top-actions { margin-left:auto }
+#exit-kiosk { position:fixed;right:13px;bottom:11px;z-index:6;background:var(--rail);border-color:#325666 }
+body.kiosk .shell { display:block }
+body.kiosk .rail,body.kiosk .topbar { display:none }
+body.kiosk .radar-layout { height:calc(100dvh - 116px) }
+body.kiosk main { padding-top:12px }
+.kiosk .heading { margin-bottom:10px }
+.workspace { background:radial-gradient(ellipse at 42% 6%,color-mix(in srgb,var(--accent) 4%,var(--bg)),var(--bg) 62%) }
+[data-view=radar] .radar-layout { grid-template-columns:154px minmax(0,1fr) minmax(236px,298px) }
+.radar-layout .stage { background:radial-gradient(ellipse at 48% 49%,var(--surface2),var(--radar) 72%);box-shadow:0 12px 44px #0004;border-color:#264459 }
+.radar-layout .stage.spotlight { border-color:color-mix(in srgb,var(--accent) 55%,var(--line)) }
+.scope-heading { display:grid;gap:2px }
+.scope-heading h2 { font-size:17px }
+.scope-heading small { font-size:10px;letter-spacing:.025em }
+.radar-telemetry { display:grid;grid-template-rows:auto auto 1fr;align-content:start;gap:10px;min-width:0 }
+.telemetry-tile { padding:11px;min-width:0;border-left:2px solid color-mix(in srgb,var(--accent) 35%,var(--line));background:linear-gradient(145deg,var(--surface2),var(--surface) 72%);align-self:start }
+.telemetry-head { display:flex;align-items:center;gap:6px;margin-bottom:8px;color:var(--accent) }
+.telemetry-head .icon { width:15px;height:15px }
+.telemetry-head h2 { font-size:12px;color:var(--text);line-height:1.15 }
+.telemetry-count { display:block;color:var(--accent);font:700 29px ui-monospace,monospace;line-height:1.02;letter-spacing:-.05em }
+.telemetry-tile>small { display:block;font-size:10px;margin:6px 0;line-height:1.35 }
+.telemetry-field { display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:3px;border-top:1px solid var(--line);margin-top:7px;padding-top:5px;font-size:10px }
+.telemetry-field span { color:var(--muted) }
+.telemetry-field b { font:600 11px ui-monospace,monospace;letter-spacing:-.03em }
+.telemetry-status { color:var(--warning);display:block;font:650 13px ui-monospace,monospace }
+.telemetry-status.online { color:var(--accent) }
+.detail h2 { font:750 22px ui-monospace,monospace;margin-bottom:3px;letter-spacing:-.035em }
+.flight-metrics { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px }
+.flight-metrics div { background:var(--radar);border:1px solid var(--line);border-radius:7px;padding:5px;min-width:0 }
+.flight-metrics small { display:block;color:var(--muted);font-size:9px }
+.flight-metrics strong { display:block;font:600 11px ui-monospace,monospace;margin-top:3px;color:var(--accent);overflow-wrap:anywhere }
+.collection-links { justify-content:flex-end;margin-bottom:8px }
+.profile-hero { position:relative;display:grid;grid-template-columns:76px minmax(0,1fr) auto;align-items:center;gap:18px;padding:18px 22px;margin-bottom:12px;overflow:hidden;background:radial-gradient(ellipse at 12% 54%,color-mix(in srgb,var(--accent) 12%,var(--surface2)),var(--surface) 67%) }
+.profile-medallion { height:74px;width:74px }
+.profile-progress { display:grid;gap:6px;max-width:570px }
+.profile-progress h2 { font-size:clamp(23px,3vw,34px);letter-spacing:-.05em }
+.profile-progress progress { display:block;width:100%;height:9px;border:0;border-radius:20px;overflow:hidden;background:var(--radar) }
+.profile-progress progress::-webkit-progress-bar { background:var(--radar) }
+.profile-progress progress::-webkit-progress-value { background:linear-gradient(90deg,#2b908a,var(--accent));border-radius:20px }
+.profile-progress progress::-moz-progress-bar { background:var(--accent) }
+.profile-summary { display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));margin-bottom:12px }
+.profile-metric { padding:12px 15px;display:grid;gap:3px;border-right:1px solid var(--line) }
+.profile-metric span { font-size:12px;color:var(--muted) }
+.profile-metric strong { font:700 24px ui-monospace,monospace;color:var(--accent) }
+.profile-metric small { line-height:1.15;font-size:10px }
+.badge-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:9px }
+.collector-badge { min-width:0;min-height:130px;display:grid;justify-items:center;align-content:start;gap:5px;padding:9px 5px 7px;text-align:center;border:1px solid var(--line);border-radius:10px;background:var(--radar) }
+.collector-badge.earned { background:radial-gradient(ellipse at 50% 20%,color-mix(in srgb,var(--badge-tint) 12%,var(--surface2)),var(--radar) 70%);border-color:color-mix(in srgb,var(--badge-tint) 28%,var(--line)) }
+.collector-badge svg { width:48px;height:48px;opacity:.48 }
+.collector-badge.earned svg { opacity:1 }
+.collector-badge strong { font-size:12px }
+.collector-badge small { font-size:10px;min-height:24px }
+.badge-state { font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted) }
+.earned .badge-state { color:var(--badge-tint) }
+.profile-rules { margin-top:12px }
+.collector-config label { display:grid;gap:4px;color:var(--muted);font-size:12px }
+.collector-config textarea { font:inherit;background:var(--radar);color:var(--text);border:1px solid var(--line);border-radius:7px;resize:vertical;padding:8px }
+.collection-rank-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0 }
+.collection-rank-grid .panel-body { padding:8px 12px }
+.progress-chart { width:100%;height:clamp(112px,20dvh,180px);display:block }
+.ranking-note { margin:8px 0;font-size:12px }
+@media(max-width:1210px) and (min-width:651px) {
+    [data-view=radar] .radar-layout { grid-template-columns:minmax(0,1fr) minmax(216px,262px);grid-template-rows:auto minmax(418px,1fr);height:calc(100dvh - 161px) }
+    .radar-telemetry { grid-column:1/-1;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto;gap:6px }
+    .telemetry-tile { padding:8px;min-height:90px }
+    .telemetry-head { margin-bottom:4px }
+    .radar-telemetry .telemetry-count { font-size:19px }
+    .telemetry-field { display:inline-flex;justify-content:start;margin-right:5px;margin-top:0;border:0 }
+}
+@media(max-width:650px) {
+    .app-fullscreen .shell { display:block }
+    .app-fullscreen .rail { display:none }
+    .app-fullscreen.rail-expanded .rail { display:flex;position:fixed;top:51px;left:0;height:calc(100dvh - 51px);z-index:6 }
+    .app-fullscreen.rail-expanded .rail nav { display:grid }
+    .app-fullscreen .topbar { gap:5px }
+    .top-actions .quiet-button,#nav-toggle { padding:5px 6px;font-size:10px }
+    .top-actions { gap:3px }
+    .app-fullscreen .connection { font-size:10px;gap:4px }
+    [data-view=radar] .radar-layout,body.kiosk .radar-layout { grid-template-columns:minmax(0,1fr);height:auto }
+    .radar-telemetry { order:3;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto;gap:5px }
+    .telemetry-tile { padding:6px }
+    .telemetry-count { font-size:21px }
+    .telemetry-head h2 { font-size:10px }
+    .collection-rank-grid { grid-template-columns:minmax(0,1fr) }
+    .profile-hero { grid-template-columns:53px minmax(0,1fr);padding:11px;gap:7px }
+    .profile-medallion { width:52px;height:52px }
+    .profile-hero>div:last-child { grid-column:1/-1 }
+    .profile-metric { padding:9px }
+    .badge-grid { grid-template-columns:repeat(auto-fit,minmax(112px,1fr)) }
+}
+
