@@ -64,8 +64,9 @@ export function identify(value, fallback={}){
     const rawCode=String(value.airline||value.operator_icao||fallback.airline||"").toUpperCase();
     const code=/^[A-Z]{3}$/.test(rawCode)?rawCode:call.match(/^([A-Z]{3})\d/i)?.[1]?.toUpperCase();
     const carrier=carriers[code];
+    const aircraftType=plane=>plane.icao_type||plane.t||(/^[A-Z0-9]{2,6}$/.test(plane.type??"")?plane.type:"");
     return {hex,call:call||hex.toUpperCase(), registration:value.registration||value.r||fallback.registration||fallback.r||"",
-        model:value.model||value.desc||fallback.model||fallback.desc||"", type:value.icao_type||value.type||value.t||fallback.type||fallback.t||"",
+        model:value.model||value.desc||fallback.model||fallback.desc||"", type:aircraftType(value)||aircraftType(fallback),
         operator:value.operator||fallback.operator||carrier?.[0]||code||"", code, domain:carrier?.[1]};
 }
 export function airlineBadge(root,id){

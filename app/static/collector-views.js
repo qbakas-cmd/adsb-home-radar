@@ -1,3 +1,4 @@
+import {flag} from "./country-flag.js";
 import {el,button,link,table,control,select,section,date,get,post,chart,state} from "./ui.js";
 import {identify} from "./airframes.js";
 import {airlineBadge,photo} from "./airframes.js";
@@ -125,21 +126,9 @@ const rankingMetrics=[
 ];
 const rankingViews=[["airlines","Przewoźnicy"],["models","Modele"],["countries","Kraje"],
     ["aircraft","Egzemplarze"],["rare","Rzadkie zdobycze"]];
-const localFlags=new Set("mt pl gb ie de fr us cn tw hk mo cz sk at hu nl be es it ch no se fi dk pt tr ae qa ca au ro gr ua".split(" "));
 const countryReasons={missing:"Brak rejestracji",format:"Nieobsługiwany format rejestracji",
     prefix:"Oznaczenie niestandardowe lub prefiks spoza wykazu",shared:"Wspólny prefiks bez jednoznacznego rozróżnienia",
     mismatch:"Kraj rejestracji i przydział ICAO różnią się"};
-function flag(root,code){
-    if(!/^[A-Z]{2}$/.test(code??""))return;
-    const key=code.toLowerCase();
-    if(localFlags.has(key)){
-        const graphic=svg(root,"svg",{class:"ranking-flag",viewBox:"0 0 4 3","aria-hidden":"true"});
-        svg(graphic,"use",{href:"/static/ranking-flags.svg#"+key,width:4,height:3});
-    }else{
-        const glyph=el(root,"span",String.fromCodePoint(...[...code].map(c=>127397+c.charCodeAt(0))),"ranking-flag-emoji");
-        glyph.setAttribute("aria-hidden","true");
-    }
-}
 function groupAircraft(root,key,row,metric,signal){
     const dialog=el(root,"dialog",undefined,"flight-dialog ranking-aircraft-dialog");
     const content=section(dialog,key==="airlines"?name(row.label):row.label);

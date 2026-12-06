@@ -3,6 +3,8 @@ import {scope,targets,geometry,altitude,color,svg,planePath,directions} from "./
 import {identify,airlineBadge,photo} from "./airframes.js";
 import {radarCard} from "./visual-views.js";
 import {flightRoute} from "./flight-route.js";
+import {alarmLabel,showTelemetry,sidePlane,vertical} from "./flight-telemetry.js";
+import {flag} from "./country-flag.js";
 
 const paths={
     radar:"M12 12 20 4 M3 12a9 9 0 1 0 9-9 M7 12a5 5 0 1 0 5-5",
@@ -81,7 +83,7 @@ function telemetry(root,footer,signal){
     const line=el(traffic.p,"div",undefined,"cc-volume");
     const active=el(line,"strong","—");el(line,"span","samoloty w zasięgu");
     const today=card("layers","Dzisiejsza aktywność","cc-today");
-    const todayCount=el(today.p,"strong","—","cc-count is-amber");el(today.p,"small","wykrytych egzemplarzy");
+    const todayCount=el(today.p,"strong","—","cc-count is-amber");el(today.p,"small","wykrytych samolotów");
     const mini=bars(today.p,"cc-mini-bars","Ruch w ciągu ostatnich 24 godzin");
     const reach=card("antenna","Zasięg stacji","cc-reach");
     const limit=el(reach.p,"strong","—","cc-count");
@@ -96,11 +98,11 @@ function telemetry(root,footer,signal){
         const block=el(footer,"section",undefined,"cc-footer-block");
         const header=el(block,"h2");icon(header,name);el(header,"span",title);
         const metrics=el(block,"div",undefined,"cc-footer-values");
-        return ["Egzemplarze","Modele","Przewoźnicy"].map(label=>{
+        return ["Samoloty","Typy samolotów","Przewoźnicy"].map(label=>{
              const entry=el(metrics,"div");const value=el(entry,"strong","—");el(entry,"small",label);return value;
         });
     }
-    const dailyValues=countsBlock("plane","Dzisiaj w eterze"), totalValues=countsBlock("layers","Kolekcja");
+    const dailyValues=countsBlock("plane","Dzisiaj w eterze"), totalValues=countsBlock("layers","Moja kolekcja");
     const activity=el(footer,"section",undefined,"cc-footer-block cc-footer-activity");
     el(activity,"h2","Ruch (ostatnie 24 h)");
     const activityBars=bars(activity,"cc-activity-bars","Unikalne samoloty w przedziałach półgodzinnych");
@@ -137,6 +139,30 @@ function telemetry(root,footer,signal){
     };
 }
 
+function routePanel(root,flight,signal){
+    const panel=el(root,"section",undefined,"cc-flight-route");
+    el(panel,"h3","Trasa według ADSBdb");
+    const summary=el(panel,"p","Pobieranie trasy…","muted");
+    flightRoute(flight).then(route=>{
+        if(signal.aborted||!panel.isConnected)return;
+        if(!route){summary.textContent="Trasa niedostępna";return;}
+        summary.remove();
+        const row=el(panel,"div",undefined,"cc-route-airports");
+        function airport(airport,label){
+            const end=el(row,"div",undefined,"cc-route-airport");
+            el(end,"small",label);
+            const code=el(end,"strong",airport.iata||airport.icao||"—");
+            code.title=airport.name||"";
+            if(!airport.iata&&airport.icao)el(end,"small","ICAO","route-code-system");
+            el(end,"span",airport.city||airport.name||"Miasto niedostępne");
+            el(end,"small",airport.country||"Państwo niedostępne");
+        }
+        airport(route.origin,"Wylot");
+        sidePlane(el(row,"div",undefined,"cc-route-plane"));
+        airport(route.destination,"Przylot");
+    });
+}
+
 function selected(root,signal){
     const p=el(root,"section",undefined,"cc-aircraft");
     const identity=el(p,"div",undefined,"cc-aircraft-content");
@@ -144,6 +170,7 @@ function selected(root,signal){
     const switcher=el(p,"div",undefined,"cc-aircraft-switch");
     let redrawList;
     let listMode=false, lastHex="", lastIdentity="", metrics=[], cardAbort, amount=0;
+    let verticalCell, silhouette, rateText, squawk, updateDetails, detailsHex, currentPlane;
     const show=button(switcher,"Ruch w zasięgu",()=>{
         listMode=!listMode;
         sync();
@@ -155,8 +182,9 @@ function selected(root,signal){
         show.setAttribute("aria-expanded",listMode);
     }
     function render(plane){
+        currentPlane=plane;
         const next=plane?.hex||"";
-        const key=plane?[plane.desc,plane.r,plane.flight,plane.operator,plane.airline].join("|"):"";
+        const key=plane?[plane.desc,plane.r,plane.flight,plane.operator,plane.airline,plane.t,plane.country_code].join("|"):"";
         if(lastHex!==next||lastIdentity!==key||!identity.children.length){
             lastHex=next;lastIdentity=key;
             cardAbort?.abort();cardAbort=new AbortController();
@@ -172,6 +200,7 @@ function selected(root,signal){
             const id=identify(plane);
             const mast=el(identity,"div",undefined,"cc-aircraft-mast");
             el(mast,"h2",id.call);
+            squawk=el(mast,"span",undefined,"flight-squawk-alert");squawk.hidden=true;
             let star=null, mainStar=null;
             async function toggle(){
                 if(star.disabled)return;star.disabled=true;mainStar.disabled=true;
@@ -192,29 +221,43 @@ function selected(root,signal){
             const modelRow=el(identity,"div",undefined,"cc-model");icon(modelRow,"plane");
             const labels=el(modelRow,"div");
             const model=el(labels,"h3",id.model||id.type||"Model nierozpoznany");
-            const sub=el(labels,"p",[id.registration,id.type,id.hex.toUpperCase()].filter(Boolean).join(" · "));
+            const sub=el(labels,"p",undefined,"cc-registration");
+            function registration(details){
+                sub.replaceChildren();
+                if(plane.country_code){
+                    const country=el(sub,"span");country.title=plane.country;
+                    country.setAttribute("aria-label",plane.country);flag(country,plane.country_code);
+                }
+                el(sub,"span",[details.registration,details.type,id.hex.toUpperCase()].filter(Boolean).join(" · "));
+            }
+            registration(id);
             if(!plane.demo&&(!id.model||!id.registration)){
                 get("/aircraft-db/aircraft/"+plane.hex,AbortSignal.any([render,AbortSignal.timeout(4000)])).then(data=>{
                     if(!model.isConnected)return;
                     const detail=identify(data,plane);
                     model.textContent=detail.model||detail.type||model.textContent;
-                    sub.textContent=[detail.registration,detail.type,id.hex.toUpperCase()].filter(Boolean).join(" · ");
+                    registration(detail);
                 }).catch(()=>{});
             }
-            if(!plane.demo&&plane.flight){
-                const routeLine=el(identity,"p",undefined,"route-line muted");routeLine.hidden=true;
-                flightRoute(plane.flight).then(route=>{if(route&&routeLine.isConnected&&!render.aborted){routeLine.textContent=route;routeLine.hidden=false;}});
-            }
+            if(!plane.demo&&plane.flight)routePanel(identity,plane.flight,render);
             const panel=el(identity,"div",undefined,"cc-metrics");
             for(const [name,label] of [["altitude","Wysokość"],["speed","Prędkość"],["distance","Odległość"],["heading","Kierunek"]]){
                 const cell=el(panel,"div");icon(cell,name);const copy=el(cell,"div");el(copy,"span",label);
                 metrics.push(el(copy,"strong","—"));
             }
+            verticalCell=el(panel,"div",undefined,"cc-vertical");
+            silhouette=sidePlane(verticalCell);
+            el(verticalCell,"span","Prędkość pionowa");
+            rateText=el(verticalCell,"strong","—");
             if(!plane.demo){
                 const buttons=el(identity,"div",undefined,"cc-aircraft-actions");
                 mainStar=action(buttons,"Do ulubionych","star",toggle,"cc-main-star");
                 action(buttons,"Odtwórz","play",()=>{state.replay=plane.hex;location.hash="replay";});
-                action(buttons,"Karta","pin",()=>{state.catalogHex=plane.hex;location.hash="spot";});
+                action(buttons,"Karta","pin",()=>{
+                    if(!currentPlane||currentPlane.hex!==plane.hex)return;
+                    detailsHex=plane.hex;
+                    updateDetails=showTelemetry(root,currentPlane,signal);
+                });
                 mark();
             }
         }
@@ -225,6 +268,12 @@ function selected(root,signal){
         const data=[plane.alt_baro==="ground"?"Na ziemi":value(altitude(plane),1,"m"),
             value(plane.gs,1.852,"km/h"),km(geometry(state.site,plane).km),track];
         metrics.forEach((field,i)=>field.textContent=data[i]);
+        const rate=vertical(plane);
+        verticalCell.dataset.rate=rate.mode;rateText.textContent=rate.label;
+        silhouette.setAttribute("transform","rotate("+rate.angle+" 18 12)");
+        const alarm=alarmLabel(plane.squawk);
+        squawk.hidden=!alarm;squawk.textContent=alarm?plane.squawk:"";squawk.title=alarm||"";
+        if(detailsHex===plane.hex)updateDetails?.(plane);
     }
     function update(shown,plane,choose){
         amount=shown.length;sync();render(plane);

@@ -151,8 +151,15 @@ class BetaTests(unittest.TestCase):
 
     def test_http_and_metadata(self):
         now = time.time()
-        collector.ingest(simulated_data(now), now-60)
-        collector.ingest(simulated_data(now), now)
+        feed = simulated_data(now)
+        telemetry = {"ias": 210, "tas": 270, "mach": .56, "baro_rate": 0, "geom_rate": 256,
+                     "alt_geom": 6950, "true_heading": 53, "mag_heading": 49, "wd": 260, "ws": 40,
+                     "oat": -15, "tat": -3, "rssi": -12.4, "type": "adsb_icao",
+                     "messages": 320, "emergency": "none", "version": 2, "nic": 8, "nac_p": 9,
+                     "sil": 3, "sil_type": "perhour"}
+        feed["aircraft"][0].update(telemetry, r="9H-TST", unused="discard")
+        collector.ingest(feed, now-60)
+        collector.ingest(feed, now)
 
         class Fixture(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
@@ -184,6 +191,13 @@ class BetaTests(unittest.TestCase):
                 return json.load(response)
 
         self.assertEqual(get("/api/feed")["aircraft"][1]["squawk"], "7700")
+        live = get("/api/live")
+        self.assertEqual({key: live[0][key] for key in telemetry}, telemetry)
+        self.assertEqual((live[0]["country_code"], live[0]["country"]), ("MT","Malta"))
+        self.assertNotIn("unused", live[0])
+        self.assertNotIn("oat", live[1])
+        with closing(collector.connect()) as db:
+            self.assertNotIn("oat", {row[1] for row in db.execute("PRAGMA table_info(positions)")})
         self.assertEqual(get("/api/days")[0]["aircraft"], 2)
         self.assertEqual(get("/health")["positioned"], 2)
         self.assertEqual(len(get("/api/track?hex=a0b1c2")), 2)

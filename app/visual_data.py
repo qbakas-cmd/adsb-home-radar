@@ -61,7 +61,7 @@ def annotate(db, aircraft):
             flags = plane.get("dbFlags")
             plane["dbFlags"] = (int(flags) if type(flags) in (float, int) else 0) | 1
         for field, column in (("t","type"),("desc","model"),("r","registration"),
-                              ("operator","operator"),("airline","airline")):
+                              ("operator","operator"),("airline","airline"),("manufacturer","manufacturer")):
             if row[column] and not plane.get(field):
                 plane[field] = row[column]
 

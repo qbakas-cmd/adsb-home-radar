@@ -1,0 +1,49 @@
+.cc-registration,.flight-facts dd:has(.ranking-flag) { display:flex;align-items:center;gap:6px;flex-wrap:wrap }
+.cc-registration>span:first-child:has(svg) { display:inline-flex }
+.cc-registration .ranking-flag { width:20px;height:15px }
+.cc-aircraft-content .airframe-photo { width:100%;max-height:clamp(96px,16.3vh,183px) }
+.cc-flight-route {
+    margin:0 0 clamp(4px,.62vh,8px);padding:clamp(4px,.55vh,7px) clamp(6px,.72vw,12px);
+    border:1px solid #2a6876;border-radius:8px;
+    background:linear-gradient(115deg,#103745,#06202d 52%,#102b38);box-shadow:inset 0 1px #7af7e529;
+}
+.cc-flight-route h3 { margin:0 0 3px;color:#a8e3ec;font-size:clamp(9px,.74vw,13px);line-height:1 }
+.cc-flight-route p { margin:0;font-size:.81rem }
+.cc-route-airports { display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr);align-items:center;gap:5px }
+.cc-route-airport { display:flex;min-width:0;flex-direction:column;line-height:1.13 }
+.cc-route-airport:last-child { text-align:right }
+.cc-route-airport strong { color:#b0fff5;font:750 clamp(22px,1.9vw,36px)/1 var(--instrument);letter-spacing:.045em }
+.cc-route-airport span { color:#e4f5ff;font-size:clamp(10px,.87vw,16px);overflow-wrap:anywhere }
+.cc-route-airport small { color:#a5c4d2;font-size:clamp(9px,.71vw,13px);overflow-wrap:anywhere }
+.cc-route-airport .route-code-system { font-size:.65rem }
+.cc-route-plane { color:#68ebee }
+.side-plane { width:30px;height:21px;flex:none }
+.cc-metrics { gap:clamp(3px,.54vw,9px) }
+.cc-metrics>div { padding-block:clamp(4px,.55vh,7px) }
+.cc-metrics strong { font-size:clamp(13px,1.35vw,25px) }
+.cc-metrics>.cc-vertical { grid-column:1/-1;color:#69fff3;padding-block:4px }
+.cc-vertical span { margin:0 }
+.cc-vertical strong { margin-left:auto }
+.cc-vertical[data-rate=up],.cc-vertical[data-rate=up] strong { color:#89ef9f }
+.cc-vertical[data-rate=down],.cc-vertical[data-rate=down] strong { color:#ffc679 }
+.cc-vertical[data-rate=unknown],.cc-vertical[data-rate=unknown] strong { color:#a6bbc9 }
+.cc-vertical[data-rate=unknown] .side-plane { visibility:hidden }
+.flight-squawk-alert { color:#ffe8b5!important;background:#663524;border:1px solid #e8a467;border-radius:6px;padding:2px 6px;font-weight:750 }
+.flight-telemetry { width:min(1040px,calc(100% - 24px));max-width:none;padding:clamp(10px,2vw,24px) }
+.flight-telemetry-head { display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px }
+.flight-telemetry-head h2 { color:#b0fff5;font-family:var(--instrument) }
+.flight-telemetry-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px }
+.flight-facts { margin:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 12px }
+.flight-facts dt { color:var(--muted) }
+.flight-facts dd { margin:0;justify-content:flex-end;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere }
+.flight-wind { width:100px;height:100px;align-self:center;color:#91cfdc }
+.flight-telemetry meter { width:100%;height:13px;accent-color:#69fff3 }
+@media (max-height:850px) and (min-width:761px) {
+    .cc-aircraft-content .airframe-photo { max-height:14vh }
+    .cc-aircraft-org { margin-bottom:5px }
+    .cc-metrics>div { padding-block:4px }
+}
+@media (max-width:760px) {
+    .cc-aircraft-content .airframe-photo { max-height:none }
+    .flight-telemetry-grid { grid-template-columns:1fr }
+}

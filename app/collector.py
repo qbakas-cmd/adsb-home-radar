@@ -13,6 +13,7 @@ import operations
 import collection
 import visual_data
 import metadata
+from aircraft_countries import classify, name as country_name
 DB=os.environ.get("RADAR_DB","/data/history.sqlite")
 FEED=os.environ.get("RADAR_FEED","http://tar1090/data/aircraft.json")
 TZ_NAME = os.environ.get("TZ", "Europe/Warsaw")
@@ -47,7 +48,9 @@ def current_feed():
 
 FIELDS = ("hex", "flight", "lat", "lon", "track", "alt_baro", "alt_geom",
           "gs", "seen", "seen_pos", "dbFlags", "category", "squawk", "t", "r",
-          "desc", "baro_rate", "geom_rate", "nav_heading", "rssi")
+          "desc", "baro_rate", "geom_rate", "nav_heading", "rssi",
+          "ias", "tas", "mach", "true_heading", "mag_heading", "oat", "tat", "wd", "ws",
+          "emergency", "version", "nic", "nac_p", "sil", "sil_type", "messages", "type")
 
 
 def ingest(data, now, trim=False):
@@ -96,6 +99,11 @@ def ingest(data, now, trim=False):
         if not paused:
             db.executemany("INSERT OR IGNORE INTO positions VALUES(?,?,?,?,?,?)", positions)
         visual_data.annotate(db, snapshot)
+        for plane in snapshot:
+            registered, _, _ = classify(plane.get("r"), plane["hex"])
+            if registered:
+                plane["country_code"] = registered
+                plane["country"] = country_name(registered)
         operations.observe(db, snapshot, now, day, observed.hour)
         visual_data.queue(db, rows)
         collection.detect(db, rows, now, observed.hour)

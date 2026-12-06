@@ -1,7 +1,7 @@
 import {el,button,table,control,select,value,date,get,section,state,favorite} from "./ui.js";
 import {identify,airlineBadge,photo,airframe,carrierAliases} from "./airframes.js";
 import {svg} from "./plots.js";
-import {flightRoute} from "./flight-route.js";
+import {flightRoute,routeText} from "./flight-route.js";
 
 const subtitle=(root,text)=>el(root,"p",text,"muted");
 const fail=root=>subtitle(root,"Nie udało się odczytać danych. Spróbuj ponownie.");
@@ -110,7 +110,7 @@ function details(root,row,signal){
             const tip=subtitle(body,"Pobieranie trasy…");
             try{
                 const route=await flightRoute(callsign);
-                if(!current.aborted)tip.textContent=route||"Brak danych trasy.";
+                if(!current.aborted)tip.textContent=route?routeText(route):"Brak danych trasy.";
             }catch{tip.textContent="Trasa niedostępna.";}
         });
     }

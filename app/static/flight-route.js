@@ -16,7 +16,11 @@ export function flightRoute(value){
         const a=route?.origin,b=route?.destination;
         if(!a||!b)return null;
         entry.until=Date.now()+3600000;
-        return [a,b].map(p=>[p.iata_code||p.icao_code,p.name||p.municipality].filter(Boolean).join(" · ")).join(" → ");
+        const airport=p=>({iata:p.iata_code,icao:p.icao_code,city:p.municipality,country:p.country_name,name:p.name});
+        return {origin:airport(a),destination:airport(b)};
       }).catch(()=>null).finally(()=>busy--);
     memory.set(flight,entry);return entry.request;
+}
+export function routeText(route){
+    return [route.origin,route.destination].map(p=>[p.iata||p.icao,p.city||p.name].filter(Boolean).join(" · ")).join(" → ");
 }
