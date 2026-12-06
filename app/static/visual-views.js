@@ -84,7 +84,7 @@ function details(root,row,signal){
     const body=el(dialog,"article",undefined,"detail-profile");
     airframe(body,row,{signal:current});
     if(row.sessions!==undefined){
-        subtitle(body,row.sessions+" sesji · "+row.known_days+" dni obserwacji");
+        subtitle(body,row.sessions+" przelotów · "+row.known_days+" dni obserwacji");
         subtitle(body,"Pierwsza detekcja · "+date(row.first));
         subtitle(body,"Ostatnia detekcja · "+date(row.last));
     }
@@ -142,7 +142,7 @@ export function spot(root,signal){
     select(second,"Kategoria",[["","Wszystkie"],["civil","Cywilne"],["military","Wojskowe"],["rescue","Ratunkowe"],["cargo","Cargo"],["helicopter","Śmigłowce"]],"",v=>filter("category",v));
     select(second,"Rzadkość",[["","Wszystkie"],["rare","Rzadkie"]],"",v=>filter("rarity",v));
     select(second,"Rozpoznanie",[["","Wszystkie"],["known","Rozpoznane"],["unknown","Nierozpoznane"]],"",v=>filter("known",v));
-    select(second,"Sortuj",[["last","Ostatnia obserwacja"],["first","Pierwsza obserwacja"],["visits","Liczba sesji"],["rare","Najrzadsze"]],"last",v=>filter("sort",v));
+    select(second,"Sortuj",[["last","Ostatnia obserwacja"],["first","Pierwsza obserwacja"],["visits","Liczba przelotów"],["rare","Najrzadsze"]],"last",v=>filter("sort",v));
     control(second,"Ulubione",{type:"checkbox",value:false,action:x=>filter("favorite",x?"1":"")});
     const options=el(first,"div",undefined,"segmented");
     const modeButtons=new Map();
@@ -170,14 +170,14 @@ export function spot(root,signal){
             if(row.first>=Date.now()/1000-7*86400)el(body,"small","W kolekcji od "+date(row.first),"catalog-new");
             airlineBadge(body,id);
             const footer=el(body,"div",undefined,"gallery-observation");
-            el(footer,"span",row.sessions+" sesji · "+row.known_days+" dni");
+            el(footer,"span",row.sessions+" przelotów · "+row.known_days+" dni");
             const observed=el(footer,"time",row.last?new Date(row.last*1000).toLocaleDateString("pl-PL"):"—");
             if(row.last){observed.dateTime=new Date(row.last*1000).toISOString();observed.title=date(row.last);}
         }
         else{
             const t=el(el(result,"div",undefined,"table-wrap"),"table");
             const headers=el(el(t,"thead"),"tr");
-            for(const h of ["Zdjęcie","Model / egzemplarz","Przewoźnik","Sesje / dni","Ostatnia detekcja","Ulubiony"])el(headers,"th",h).scope="col";
+            for(const h of ["Zdjęcie","Model / egzemplarz","Przewoźnik","Przeloty / dni","Ostatnia detekcja","Ulubiony"])el(headers,"th",h).scope="col";
             const tbody=el(t,"tbody");
             for(const row of lastModel){
                 const id=identify(row), tr=el(tbody,"tr");

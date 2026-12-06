@@ -302,4 +302,12 @@ body.kiosk .cc-footer { padding-right:115px }
 .ranking-podium img { max-width:100% }
 .ranking-podium button { text-align:left;overflow-wrap:anywhere;white-space:normal }
 .catalog-new { color:var(--accent) }
+.cc-rank-values .ranking-measure { display:grid;gap:2px;white-space:normal;text-align:right }
+.cc-rank-values .ranking-measure small { font-size:.72rem;max-width:10ch }
+.ranking-aircraft-dialog { width:min(940px,calc(100% - 24px));max-width:none }
+.ranking-aircraft-facts { margin:0;display:grid;grid-template-columns:1fr auto;gap:.35rem .65rem;font-size:.82rem }
+.ranking-aircraft-facts dt { color:var(--muted) }
+.ranking-aircraft-facts dd { margin:0;text-align:right }
+.cc-rank-row:has(.ranking-measure) { grid-template-columns:auto minmax(0,1fr);padding-block:7px }
+.cc-rank-row:has(.ranking-measure) .cc-rank-values { grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) }
 .collector-badge progress { width:100%;height:.45rem;accent-color:var(--badge-tint) }

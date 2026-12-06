@@ -49,22 +49,22 @@ export function dashboard(root,signal){
             if(signal.aborted||id!==ticket)return;
             body.replaceChildren();
             const numbers=el(body,"div",undefined,"statgrid");
-            for(const [name,value] of [["Unikalne egzemplarze",data.aircraft],["Samoloto-dni",data.aircraft_days],
-                ["Poprzedni okres · samoloto-dni",data.previous]]){
+            for(const [name,value] of [["Unikalne egzemplarze",data.aircraft],
+                ["Unikalne egzemplarze · poprzedni okres",data.previous]]){
                 const tile=el(numbers,"article",undefined,"panel stat");summary(tile,name);el(tile,"b",value.toLocaleString("pl-PL"));
             }
             const grid=el(body,"div",undefined,"dashboard-split");
             plotBars(section(grid,"Dni obserwacji"),data.days,"Samoloty dziennie");
             plotBars(section(grid,"Godzina pierwszego zapisu · czas stacji"),data.hours,"Pierwsze zapisy w poszczególnych godzinach");
-            ranking(grid,"Przewoźnicy · samoloto-dni",data.operators,true);
-            ranking(grid,"Modele · samoloto-dni",data.models);
+            ranking(grid,"Przewoźnicy · unikalne egzemplarze",data.operators,true);
+            ranking(grid,"Modele · unikalne egzemplarze",data.models);
             plotBars(section(grid,"Dzienne maksima wysokości maszyn"),data.elevations,"Przedziały wysokości");
             ranking(grid,"Kierunek pierwszej pozycji",data.headings);
             const newOnes=section(grid,"Nowe egzemplarze");
             for(const row of data.recent)button(newOnes,[row.registration||row.hex.toUpperCase(),row.model,date(row.first)].filter(Boolean).join(" · "),()=>{
                 state.catalogHex=row.hex;location.hash="spot";
             },"plain-link");
-            const highlights=section(grid,"Interesujące wykrycia w bieżącej sesji");
+            const highlights=section(grid,"Interesujące wykrycia od otwarcia aplikacji");
             for(const alert of state.alerts.slice(0,8))summary(highlights,new Date(alert.now).toLocaleTimeString("pl-PL")+" · "+alert.label);
             if(!state.alerts.length)summary(highlights,"Brak alertów od otwarcia aplikacji.");
         }catch{if(!signal.aborted&&id===ticket){body.replaceChildren();error(body);}}
@@ -132,7 +132,7 @@ export function replay(root,signal){
     refreshMode();
     function viewport(points,multi,plane){
         body.replaceChildren();
-        const header=section(body,multi?"Odtwarzanie ruchu":"Odtwarzanie sesji");
+        const header=section(body,multi?"Odtwarzanie ruchu":"Odtwarzanie przelotu");
         if(!points.length){summary(header,"Brak pozycji.");return;}
         const drawing=chart(header,"0 0 840 440","Geograficzna mapa historii","plot");
         const {x,y}=geo(drawing,points);
@@ -216,8 +216,8 @@ export function replay(root,signal){
                     const sessions=await get("/api/sessions?"+args,signal);
                     if(serial!==job)return;
                     while(choices.children.length>1)choices.lastChild.remove();
-                    if(!sessions.length){body.replaceChildren();summary(body,"Brak zapisanych sesji w tym okresie.");return;}
-                    select(choices,"Sesja",sessions.map(s=>[s.start,date(s.start)+" · "+s.samples+" próbek"]),sessions[0].start,show);
+                    if(!sessions.length){body.replaceChildren();summary(body,"Brak zapisanych odcinków przelotu w tym okresie.");return;}
+                    select(choices,"Odcinek lotu",sessions.map(s=>[s.start,date(s.start)+" · "+s.samples+" próbek"]),sessions[0].start,show);
                     async function show(start){
                         const request=++serial;clearInterval(playing);playing=0;
                         try{

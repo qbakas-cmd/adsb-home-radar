@@ -32,7 +32,7 @@ export function heatmap(root,signal){
     select(toolbar,"Warstwa",[["density","Gęstość"],["tracks","Trajektorie"]],mode,v=>{
         mode=v;metricPicker.disabled=v==="tracks";void load();
     });
-    const metricPicker=select(toolbar,"Miara",[["2","Próbki pozycji"],["3","Unikalne samoloty"],["4","Sesje wykrycia"]],"2",v=>{metric=Number(v);schedule();});
+    const metricPicker=select(toolbar,"Miara",[["2","Próbki pozycji"],["3","Unikalne samoloty"],["4","Przeloty widoczne w próbkach"]],"2",v=>{metric=Number(v);schedule();});
     select(toolbar,"Wysokość",[["all","Każda"],["low","Poniżej 3 km"],["middle","3–8 km"],["high","Od 8 km"]],band,v=>{band=v;void load();});
     select(toolbar,"Kategoria",[["all","Wszystkie"],["civil","Cywilne"],["military","Wojskowe"],["rescue","Ratunkowe"],["cargo","Cargo"],["helicopter","Śmigłowce"]],category,v=>{category=v;void load();});
     const range=(label,v,max,fn)=>{
@@ -150,7 +150,7 @@ export function heatmap(root,signal){
             }
         }else{
             scale.hidden=false;
-            legendTitle.textContent=["Próbki","Unikalne maszyny","Sesje"][metric-2]+" w komórce";
+            legendTitle.textContent=["Próbki","Unikalne maszyny","Przeloty widoczne w próbkach"][metric-2]+" w komórce";
             const cells=(model?.cells||[]).map((cell,index)=>[...cell,model.cell_sessions?.[index]??0]);
             const maximum=Math.max(1,...cells.map(p=>p[metric]));
             high.textContent=maximum.toLocaleString("pl-PL");

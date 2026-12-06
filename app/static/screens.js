@@ -58,7 +58,7 @@ export async function diagnostics(root,signal){
     const panel=section(grid,"Kopie i eksport");
     link(panel,"Eksport historii (JSON)","/api/export");
     small(panel,"Kopia aktywnej bazy: python maintenance.py /tmp/flight-center.sqlite · instrukcja w PR.");
-    const logs=section(root,"Zdarzenia w tej sesji");logs.parentElement.style.marginTop="12px";
+    const logs=section(root,"Zdarzenia od otwarcia aplikacji");logs.parentElement.style.marginTop="12px";
     if(state.alerts.length)table(logs,["Czas","Kategoria","Zdarzenie"],state.alerts.map(a=>[time.format(a.now),voices[a.key],a.label]));
     else small(logs,"Brak zarejestrowanych alertów.");
     const demoButtons=el(logs,"div",undefined,"controls");

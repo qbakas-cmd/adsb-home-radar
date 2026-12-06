@@ -156,9 +156,11 @@ class Handler(BaseHTTPRequestHandler):
                 query = parse_qs(url.query)
                 with closing(connect()) as db, db:
                     result = collection.ranking(db,time.time(),collector.TZ,
-                                                query.get("period",["all"])[0],query.get("metric",["sessions"])[0])
+                                                query.get("metric",["airframes"])[0],
+                                                query.get("group",[None])[0],query.get("label",[None])[0],
+                                                int(query.get("page",["1"])[0]))
             except ValueError:
-                self.send_json({"error":"Nieprawidłowy okres lub miara"},400)
+                self.send_json({"error":"Nieprawidłowa grupa, strona lub miara rankingu"},400)
                 return
             finally:
                 RANKING_QUERY.release()

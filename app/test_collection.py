@@ -3,7 +3,7 @@ import os
 import tempfile
 import unittest
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -78,7 +78,7 @@ class CollectionTests(unittest.TestCase):
             self.assertEqual(p["rules"]["rare_models"],["B748"])
             self.assertTrue(next(b for b in p["badges"] if b["id"]=="distant")["earned"])
 
-    def test_rankings_separate_aircraft_days_sessions_and_later_recognition(self):
+    def test_rankings_separate_aircraft_and_flights_and_later_recognition(self):
         self.ingest([plane(r="SP-ONE",t="A20N"),plane("a0b002",r="D-TWO",t="A20N")])
         self.ingest([plane(r="SP-ONE",t="A20N")],30)
         self.ingest([plane(r="SP-ONE",t="A20N")],3700)
@@ -86,7 +86,7 @@ class CollectionTests(unittest.TestCase):
             collection.save_rules(db,{"rare_models":["A20N"],"far_km":250})
             collection.sync(db,self.now+3705)
             data=collection.ranking(db,self.now+3705,timezone.utc)
-            self.assertEqual(data["airlines"][0],{"label":"LOT","airframes":2,"days":3,"sessions":3})
+            self.assertEqual(data["airlines"][0],{"label":"LOT","airframes":2,"detected_today":1,"flights_today":1,"flights_total":3})
             self.assertEqual(data["models"][0]["airframes"],2)
             self.assertEqual(data["countries"][0]["label"],"Polska")
             self.assertEqual(data["rare"][0]["hex"],"a0b002")
@@ -94,6 +94,28 @@ class CollectionTests(unittest.TestCase):
             self.assertEqual(data["timeline"][-2]["aircraft"],2)
         with closing(collector.connect()) as db:
             self.assertEqual(collection.ranking(db,self.now+3710,timezone.utc),data)
+
+    def test_flights_survive_restart_and_local_midnight_without_duplicates(self):
+        local = timezone(timedelta(hours=1))
+        midnight = datetime(2026,1,8,tzinfo=local).timestamp()
+        with patch.object(collector,"TZ",local):
+            for offset in (-2700,-2400,-500,-120):
+                collector.ingest({"aircraft":[plane(r="SP-ONE",t="A20N")]},midnight+offset)
+            collector.init()
+            collector.ingest({"aircraft":[plane(r="SP-ONE",t="A20N")]},midnight+90)
+            with closing(collector.connect()) as db:
+                before = collection.ranking(db,midnight-1,local)["airlines"][0]
+                after = collection.ranking(db,midnight+100,local)["airlines"][0]
+                self.assertEqual((before["flights_today"],after["flights_today"],after["detected_today"]),(2,0,1))
+            collector.ingest({"aircraft":[plane(r="SP-ONE",t="A20N"),plane(r="SP-ONE",t="A20N")]},midnight+1900)
+            with closing(collector.connect()) as db:
+                for group,label in (("airlines","LOT"),("models","A20N"),("countries","Polska")):
+                    details=collection.ranking(db,midnight+1900,local,"flights_today",group,label)
+                    self.assertEqual(details["total"],1)
+                    row=details["rows"][0]
+                    self.assertEqual((row["hex"],row["flights_today"],row["flights_total"]),("a0b001",1,3))
+                    self.assertEqual((row["first"],row["last"]),(midnight-2700,midnight+1900))
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM daily").fetchone()[0],2)
 
     def test_import_of_archive_only_adds_achievements_without_guessing_sessions(self):
         with closing(collector.connect()) as db, db:

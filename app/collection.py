@@ -233,59 +233,71 @@ def country(registration):
     return next((name for prefixes,name in PREFIX_COUNTRIES if reg.startswith(prefixes)), "Nieustalony")
 
 
-def ranking(db, now, timezone, period="all", metric="sessions"):
-    if period not in ("all","7d","30d") or metric not in ("sessions","days","airframes"):
-        raise ValueError("Invalid collection ranking")
-    key_cache=f"ranking:{period}:{metric}"
-    cached = db.execute("SELECT updated,value FROM collection_reports WHERE name=?",(key_cache,)).fetchone()
-    if cached and now-cached[0]<90:
-        return json.loads(cached[1])
-    today = datetime.fromtimestamp(now,timezone).date()
-    week = today - timedelta(days=today.weekday())
-    earliest = today-timedelta(days=29)
-    db.create_function("registration_country",1,country,deterministic=True)
-    since=today-timedelta(days=6 if period=="7d" else 29)
-    if period=="all":
-        db.execute("""CREATE TEMP TABLE ranking_aircraft AS WITH items AS ("""+IDENTITY+"""
-            WHERE c.first IS NOT NULL AND c.hex!='000000'), days AS (SELECT hex,count(*) observed_days FROM daily GROUP BY hex)
-            SELECT items.*,coalesce(days.observed_days,0) observed_days FROM items LEFT JOIN days USING(hex)
-        """)
-    else:
-        db.execute("""CREATE TEMP TABLE ranking_aircraft AS WITH items AS ("""+IDENTITY+"""
-            WHERE c.first IS NOT NULL AND c.hex!='000000'), days AS (SELECT hex,count(*) observed_days FROM daily WHERE day>=? GROUP BY hex),
-            visits AS (SELECT hex,count(*) observed_sessions FROM collection_session_events WHERE started>=? GROUP BY hex)
-            SELECT items.hex,items.registration,items.model,items.type,items.airline,items.first,items.last,
-                days.observed_days,coalesce(visits.observed_sessions,0) sessions
-            FROM items JOIN days USING(hex) LEFT JOIN visits USING(hex)
-        """,(since.isoformat(),datetime.combine(since,datetime.min.time(),timezone).timestamp()))
-    # One row per aircraft; days summed for groups are aircraft-days.
-    groups = {}
-    for key, expression in {"airlines":"airline","models":"type","countries":"registration_country(registration)"}.items():
-        groups[key] = [dict(row) for row in db.execute(f"""
-            SELECT {expression} label,count(*) airframes,sum(observed_days) days,sum(sessions) sessions
-            FROM ranking_aircraft WHERE {expression}!='' GROUP BY label ORDER BY {metric} DESC,airframes DESC,label LIMIT 15""")]
-    individual_order="sessions" if metric=="sessions" else "observed_days"
-    groups["aircraft"] = [dict(row) for row in db.execute(f"""
-        SELECT hex,registration,model,type,sessions,observed_days days
-        FROM ranking_aircraft ORDER BY {individual_order} DESC,observed_days DESC,last DESC LIMIT 15""")]
-    groups["rare"] = [dict(row) for row in db.execute("""
-        SELECT hex,registration,model,type,sessions,observed_days days FROM ranking_aircraft
-        WHERE type IN (SELECT achievement FROM collection_awards WHERE kind='rare')
-        ORDER BY sessions,observed_days,first,hex LIMIT 15""")]
-    def new(since):
-        return [dict(row) for row in db.execute(IDENTITY+"""
-            WHERE c.first>=? AND c.hex!='000000' ORDER BY c.first DESC,c.hex LIMIT 20""",
-            (datetime.combine(since,datetime.min.time(),timezone).timestamp(),))]
-    groups["today"], groups["week"] = new(today), new(week)
-    chart = {}
-    for row in db.execute("SELECT first FROM aircraft_catalog WHERE first>=? AND hex!='000000'",
-                          (datetime.combine(earliest,datetime.min.time(),timezone).timestamp(),)):
-        key = datetime.fromtimestamp(row[0],timezone).date().isoformat()
-        chart[key] = chart.get(key,0)+1
-    groups["timeline"] = [{"day":key,"aircraft":chart.get(key,0)} for key in
-                          ((earliest+timedelta(days=i)).isoformat() for i in range(30))]
-    db.execute("DROP TABLE ranking_aircraft")
-    db.execute("INSERT OR REPLACE INTO collection_reports VALUES (?,?,?)",
-               (key_cache,now,json.dumps(groups,allow_nan=False)))
-    return groups
+RANKING_GROUPS = {"airlines":"airline", "models":"type", "countries":"country"}
+RANKING_METRICS = ("airframes", "detected_today", "flights_today", "flights_total")
 
+
+def ranking(db, now, timezone, metric="airframes", group=None, label=None, page=1):
+    if (metric not in RANKING_METRICS or page < 1 or page > 10000
+            or (group is None) != (label is None)
+            or (group is not None and (group not in RANKING_GROUPS or not label or len(label)>160))):
+        raise ValueError("Invalid collection ranking")
+    today = datetime.fromtimestamp(now, timezone).date()
+    midnight = datetime.combine(today, datetime.min.time(), timezone).timestamp()
+    tomorrow = datetime.combine(today + timedelta(days=1), datetime.min.time(), timezone).timestamp()
+    db.create_function("registration_country", 1, country, deterministic=True)
+    # Daily detections include aircraft already in range at midnight. A flight
+    # belongs to its start day and may carry on into the next day's detections.
+    db.execute("""CREATE TEMP TABLE ranking_aircraft AS WITH items AS (""" + IDENTITY + """
+        WHERE c.first IS NOT NULL AND c.hex!='000000'), flights AS (
+            SELECT hex,count(*) total FROM collection_session_events
+            WHERE started>=? AND started<? GROUP BY hex
+        )
+        SELECT items.hex,items.registration,items.model,items.type,items.airline,items.first,items.last,
+            i.operator,registration_country(items.registration) country,1 airframes,
+            (d.hex IS NOT NULL) detected_today,coalesce(flights.total,0) flights_today,
+            items.sessions flights_total
+        FROM items LEFT JOIN daily d ON d.hex=items.hex AND d.day=?
+        LEFT JOIN flights ON flights.hex=items.hex LEFT JOIN aircraft_identity i ON i.hex=items.hex
+    """, (midnight,tomorrow,today.isoformat()))
+    try:
+        if group is not None:
+            predicate = f" WHERE {RANKING_GROUPS[group]}=?"
+            total = db.execute("SELECT count(*) FROM ranking_aircraft"+predicate,(label,)).fetchone()[0]
+            pages = max(1, (total+23)//24)
+            page = min(page,pages)
+            rows = db.execute("SELECT * FROM ranking_aircraft"+predicate+
+                              f" ORDER BY {metric} DESC,flights_total DESC,last DESC,hex LIMIT 24 OFFSET ?",
+                              (label,(page-1)*24))
+            return {"rows":[dict(row) for row in rows],"total":total,"page":page,"pages":pages}
+        groups = {}
+        for key, expression in RANKING_GROUPS.items():
+            groups[key] = [dict(row) for row in db.execute(f"""
+                SELECT {expression} label,count(*) airframes,sum(detected_today) detected_today,
+                    sum(flights_today) flights_today,sum(flights_total) flights_total
+                FROM ranking_aircraft WHERE {expression}!='' GROUP BY label
+                ORDER BY {metric} DESC,airframes DESC,flights_total DESC,label LIMIT 15""")]
+        groups["aircraft"] = [dict(row) for row in db.execute(f"""
+            SELECT * FROM ranking_aircraft ORDER BY {metric} DESC,flights_total DESC,last DESC,hex LIMIT 15""")]
+        groups["rare"] = [dict(row) for row in db.execute("""
+            SELECT * FROM ranking_aircraft WHERE type IN (SELECT achievement FROM collection_awards WHERE kind='rare')
+            ORDER BY flights_total,first,hex LIMIT 15""")]
+        week = today - timedelta(days=today.weekday())
+        def new(since):
+            return [dict(row) for row in db.execute("""
+                SELECT * FROM ranking_aircraft WHERE first>=? ORDER BY first DESC,hex LIMIT 20""",
+                (datetime.combine(since,datetime.min.time(),timezone).timestamp(),))]
+        groups["today"], groups["week"] = new(today), new(week)
+        earliest = today - timedelta(days=29)
+        chart = {}
+        for (first,) in db.execute("SELECT first FROM ranking_aircraft WHERE first>=?",
+                                  (datetime.combine(earliest,datetime.min.time(),timezone).timestamp(),)):
+            key = datetime.fromtimestamp(first,timezone).date().isoformat()
+            chart[key] = chart.get(key,0)+1
+        groups["timeline"] = [{"day":key,"aircraft":chart.get(key,0)} for key in
+                              ((earliest+timedelta(days=i)).isoformat() for i in range(30))]
+        groups["day"] = today.isoformat()
+        groups["next_day"] = tomorrow
+        return groups
+    finally:
+        db.execute("DROP TABLE ranking_aircraft")

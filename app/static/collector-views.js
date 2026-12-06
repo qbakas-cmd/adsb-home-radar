@@ -65,7 +65,7 @@ export async function profile(root,signal){
     metric(counters,"Egzemplarze",number(score.airframes),"Unikalne ICAO");
     metric(counters,"Modele",number(score.counts.model),"Rozpoznane typy ICAO");
     metric(counters,"Przewoźnicy",number(score.counts.airline),"Kody operatorów");
-    metric(counters,"Sesje",number(score.sessions),"Przerwa co najmniej 30 min");
+    metric(counters,"Przeloty",number(score.sessions),"Łącznie");
     metric(counters,"Rzadkie modele",number(score.counts.rare),"Według reguł kolekcji");
     if(score.pending)el(root,"p","Kolejka przeliczeń: "+number(score.pending)+" · odśwież widok po uzupełnieniu.","muted");
     badges(root,score.badges,score.rules.far_km);
@@ -117,20 +117,67 @@ function showAircraft(row){
     state.catalogHex=row.hex;
     location.hash="spot";
 }
-function grouped(root,title,rows,key,metric){
+const rankingMetrics=[
+    ["airframes","Samoloty w kolekcji"],
+    ["detected_today","Samoloty dzisiaj"],
+    ["flights_today","Przeloty dzisiaj"],
+    ["flights_total","Przeloty łącznie"]
+];
+function groupAircraft(root,key,row,metric,signal){
+    const dialog=el(root,"dialog",undefined,"flight-dialog ranking-aircraft-dialog");
+    const content=section(dialog,key==="airlines"?name(row.label):row.label);
+    const close=button(content,"Zamknij",()=>dialog.close());
+    const cards=el(content,"div",undefined,"gallery-grid");
+    const pages=el(content,"div",undefined,"gallery-pagination");
+    const lifetime=new AbortController();
+    const closeOnAbort=()=>dialog.close();
+    signal.addEventListener("abort",closeOnAbort,{once:true});
+    dialog.addEventListener("close",()=>{
+        signal.removeEventListener("abort",closeOnAbort);
+        lifetime.abort();dialog.remove();
+    },{once:true});
+    let request;
+    async function load(page){
+        request?.abort();request=new AbortController();
+        const current=AbortSignal.any([lifetime.signal,signal,request.signal]);
+        const query=new URLSearchParams({group:key,label:row.label,metric,page});
+        cards.replaceChildren();pages.replaceChildren();
+        cards.setAttribute("aria-busy","true");
+        try{
+            const data=await get("/api/collector-ranking?"+query,current);
+            current.throwIfAborted();
+            for(const plane of data.rows){
+                const id=identify(plane),card=el(cards,"article",undefined,"panel gallery-card");
+                photo(card,id,{signal:current});
+                const body=el(card,"div",undefined,"gallery-body");
+                el(body,"strong",id.model||id.type||"Model nieustalony");
+                el(body,"span",(id.registration||"Brak rejestracji")+" · ICAO "+plane.hex.toUpperCase(),"mono");
+                if(id.operator)airlineBadge(body,id);else el(body,"span","Przewoźnik nieustalony","muted");
+                const facts=el(body,"dl",undefined,"ranking-aircraft-facts");
+                for(const [label,value] of [["Przeloty dzisiaj",number(plane.flights_today)],
+                    ["Przeloty łącznie",number(plane.flights_total)],["Pierwsze wykrycie",date(plane.first)],["Ostatnie wykrycie",date(plane.last)]]){
+                    el(facts,"dt",label);el(facts,"dd",value);
+                }
+            }
+            el(pages,"span",number(data.total)+" samolotów · "+data.page+" / "+data.pages);
+            button(pages,"Poprzednia",()=>load(data.page-1)).disabled=data.page<=1;
+            button(pages,"Następna",()=>load(data.page+1)).disabled=data.page>=data.pages;
+        }catch{if(!current.aborted)el(cards,"p","Nie udało się odczytać samolotów.","muted");}
+        finally{if(!current.aborted)cards.setAttribute("aria-busy","false");}
+    }
+    dialog.showModal();close.focus();void load(1);
+}
+function grouped(root,title,rows,key,metric,open){
     const panel=section(root,title);
     if(!rows.length){el(panel,"p","Brak zapisanych danych.","muted");return;}
-    const drill=row=>{
-        state.catalogFilter={[key==="airlines"?"operator":key==="countries"?"country":"model"]:row.label};
-        location.hash="spot";
-    };
+    const drill=row=>open(key,row);
     const podium=el(panel,"div",undefined,"ranking-podium");
     rows.slice(0,3).forEach((row,index)=>{
         const card=el(podium,"article",undefined,"profile-metric");
         el(card,"strong","#"+(index+1));
         if(key==="airlines")airlineBadge(card,identify({hex:"",airline:row.label}));
         button(card,key==="airlines"?name(row.label):row.label,()=>drill(row),"plain-link");
-        el(card,"small",number(row[metric])+" "+{days:"samoloto-dni",airframes:"masz.",sessions:"sesji"}[metric]);
+        el(card,"small",rankingMetrics.find(([id])=>id===metric)[1]+" · "+number(row[metric]));
     });
     const list=el(panel,"ol",undefined,"cc-rank-list");
     const max=Math.max(1,...rows.map(row=>row[metric]));
@@ -140,39 +187,42 @@ function grouped(root,title,rows,key,metric){
         el(item,"small",String(index+1).padStart(2,"0"));
         button(item,key==="airlines"?name(row.label):row.label,()=>drill(row),"plain-link cc-rank-label");
         const values=el(item,"div",undefined,"cc-rank-values");
-        el(values,"span",number(row.airframes)+" masz.", "").title="Unikalne maszyny";
-        el(values,"span",number(row.days)+" dni").title="Samoloto-dni";
-        el(values,"strong",number(row.sessions)+" sesji");
+        for(const [key,label] of rankingMetrics){
+            const column=el(values,"span",undefined,"ranking-measure");
+            el(column,"small",label);
+            el(column,key===metric?"strong":"span",number(row[key]));
+        }
     });
 }
 function list(root,title,rows,dated=false){
     const panel=section(root,title);
     if(!rows.length){el(panel,"p","Brak pozycji w tym zestawieniu.","muted");return;}
-    const headings=dated?["Egzemplarz","Model","Pierwsza detekcja"]:["Egzemplarz","Model","Dni","Sesje"];
+    const headings=dated?["Egzemplarz","Model","Pierwsza detekcja"]:["Egzemplarz","Model","Przeloty dzisiaj","Przeloty łącznie"];
     table(panel,headings,rows.map(r=>dated?
-        [item(r),r.model||r.type||"—",date(r.first)]:[item(r),r.model||r.type||"—",number(r.days),number(r.sessions)]),
+        [item(r),r.model||r.type||"—",date(r.first)]:[item(r),r.model||r.type||"—",number(r.flights_today),number(r.flights_total)]),
         row=>{const target=rows.find(p=>item(p)===row[0]);if(target)showAircraft(target);});
 }
 export async function ranking(root,signal){
     const filters=el(root,"div",undefined,"controls panel visual-filters");
-    const period=select(filters,"Okres",[["all","Cała historia"],["7d","7 dni"],["30d","30 dni"]],"all",load);
-    const metric=select(filters,"Miara",[["sessions","Sesje wykrycia"],["days","Samoloto-dni"],["airframes","Unikalne maszyny"]],"sessions",load);
+    const metric=select(filters,"Sortuj według",rankingMetrics,"airframes",load);
     const body=el(root,"div");
-    let active;
-    signal.addEventListener("abort",()=>active?.abort(),{once:true});
+    let active, rollover;
+    signal.addEventListener("abort",()=>{active?.abort();clearTimeout(rollover);},{once:true});
     async function load(){
-        active?.abort();active=new AbortController();
+        active?.abort();clearTimeout(rollover);active=new AbortController();
         const current=AbortSignal.any([signal,active.signal]);
         body.replaceChildren();body.setAttribute("aria-busy","true");
         try{
-            const data=await get("/api/collector-ranking?"+new URLSearchParams({period:period.value,metric:metric.value}),current);
+            const data=await get("/api/collector-ranking?"+new URLSearchParams({metric:metric.value}),current);
             current.throwIfAborted();
-            if(period.value!=="all")el(body,"p","Sesje w wybranym okresie liczymy od aktualizacji do 0.9.4. Starsze dane nadal zasilają ranking dni i egzemplarzy.","ranking-note muted");
+            rollover=setTimeout(load,Math.max(1000,data.next_day*1000-Date.now()+1000));
+            el(body,"p","Dzień odbiornika · "+data.day,"ranking-note muted");
             timeline(body,data.timeline);
             const grid=el(body,"div",undefined,"collection-rank-grid");
-            grouped(grid,"Przewoźnicy",data.airlines,"airlines",metric.value);
-            grouped(grid,"Modele",data.models,"models",metric.value);
-            grouped(grid,"Kraje rejestracji",data.countries,"countries",metric.value);
+            const open=(key,row)=>groupAircraft(root,key,row,metric.value,current);
+            grouped(grid,"Przewoźnicy",data.airlines,"airlines",metric.value,open);
+            grouped(grid,"Modele",data.models,"models",metric.value,open);
+            grouped(grid,"Kraje rejestracji",data.countries,"countries",metric.value,open);
             const top=section(grid,"Podium egzemplarzy");
             const podium=el(top,"div",undefined,"ranking-podium");
             for(const [index,row] of data.aircraft.slice(0,3).entries()){
@@ -184,8 +234,8 @@ export async function ranking(root,signal){
             list(grid,"Najrzadsze zdobycze",data.rare);
             list(grid,"Nowe zdobycze dnia",data.today,true);
             list(grid,"Nowe zdobycze tygodnia",data.week,true);
-            el(body,"p","Nowa sesja zaczyna się po co najmniej 30 minutach przerwy. Samoloto-dni to suma dni z detekcją poszczególnych maszyn. Kraj wynika z prefiksu rejestracji.","ranking-note muted");
-        }catch{if(!current.aborted)el(body,"p","Nie udało się odczytać rankingu.","muted");}
+            el(body,"p","Przelot przypisujemy do dnia pierwszego wykrycia. Kolejny przelot liczymy po co najmniej 30 minutach bez odbioru tego ICAO. Kraj wynika z prefiksu rejestracji.","ranking-note muted");
+        }catch{if(!current.aborted){el(body,"p","Nie udało się odczytać rankingu.","muted");button(body,"Spróbuj ponownie",load);}}
         finally{if(!current.aborted)body.setAttribute("aria-busy","false");}
     }
     await load();

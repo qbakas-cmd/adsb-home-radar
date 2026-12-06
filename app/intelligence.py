@@ -103,19 +103,19 @@ def period_stats(db, now, tz, days):
     dates=[(today-timedelta(days=i)).isoformat() for i in range(days-1,-1,-1)]
     start=dates[0]
     totals=dict(db.execute("SELECT day,count(*) FROM daily WHERE day>=? GROUP BY day",(start,)))
-    details=dict(db.execute("SELECT count(DISTINCT hex) aircraft,count(*) aircraft_days FROM daily WHERE day>=?",(start,)).fetchone())
+    details=dict(db.execute("SELECT count(DISTINCT hex) aircraft FROM daily WHERE day>=?",(start,)).fetchone())
     before=(today-timedelta(days=days*2-1)).isoformat()
-    details["previous"]=db.execute("SELECT count(*) FROM daily WHERE day>=? AND day<?",(before,start)).fetchone()[0]
+    details["previous"]=db.execute("SELECT count(DISTINCT hex) FROM daily WHERE day>=? AND day<?",(before,start)).fetchone()[0]
     hours=dict(db.execute("""SELECT hour,count(*) FROM observation_summary WHERE day>=?
         AND hour BETWEEN 0 AND 23 GROUP BY hour""",(start,)))
     headings=[dict(r) for r in db.execute("""SELECT heading label,count(*) total FROM observation_summary
         WHERE day>=? AND heading!='' GROUP BY heading ORDER BY total DESC LIMIT 12""",(start,))]
-    operators=[dict(r) for r in db.execute("""SELECT airline label,count(*) total FROM observation_summary
+    operators=[dict(r) for r in db.execute("""SELECT airline label,count(DISTINCT hex) total FROM observation_summary
         WHERE day>=? AND airline!='' GROUP BY airline ORDER BY total DESC LIMIT 8""",(start,))]
     models=[dict(r) for r in db.execute("""WITH items AS (
-        SELECT coalesce(nullif(i.type,''),c.type) label FROM daily d
+        SELECT d.hex,coalesce(nullif(i.type,''),c.type) label FROM daily d
         JOIN aircraft_catalog c USING(hex) LEFT JOIN aircraft_identity i USING(hex) WHERE d.day>=?)
-        SELECT label,count(*) total FROM items WHERE label!='' GROUP BY label ORDER BY total DESC LIMIT 8""",(start,))]
+        SELECT label,count(DISTINCT hex) total FROM items WHERE label!='' GROUP BY label ORDER BY total DESC LIMIT 8""",(start,))]
     elevations=dict(db.execute("""SELECT CASE WHEN max_alt_ft<9842 THEN 0
         WHEN max_alt_ft<19685 THEN 1 WHEN max_alt_ft<29527 THEN 2 ELSE 3 END band,count(*)
         FROM daily WHERE day>=? AND max_alt_ft IS NOT NULL GROUP BY band""",(start,)))
