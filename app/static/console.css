@@ -75,8 +75,6 @@ th,td { padding:8px 10px;border-bottom:1px solid var(--line) } th { color:var(--
 .flow > *+* { margin-top:10px }.error { color:var(--danger) }
 #notification { position:fixed;right:24px;top:71px;z-index:5;max-width:min(360px,calc(100vw - 32px));padding:13px 15px;border:1px solid var(--warning);background:var(--surface2);border-radius:10px;box-shadow:0 8px 32px #0008 }
 #notification strong { color:var(--warning);display:block;margin-bottom:4px }
-#saver { position:fixed;inset:0;z-index:7;background:var(--bg);display:grid;place-items:center;text-align:center }
-#saver time { color:var(--accent);font:clamp(44px,11vw,130px) ui-monospace,monospace } #saver p { margin:10px 0 22px }
 body.kiosk .shell { display:block } body.kiosk .rail,body.kiosk .topbar { display:none } body.kiosk .radar-layout { height:calc(100dvh - 115px) }
 .sweep { transform-origin:0 0;animation:sweep 14s linear infinite } @keyframes sweep { to { transform:rotate(360deg) } }
 @media(prefers-reduced-motion:reduce) { .sweep { animation:none } }

@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/static/visual.css">
 <link rel="stylesheet" href="/static/experience.css">
 <link rel="stylesheet" href="/static/command.css">
+<link rel="stylesheet" href="/static/screensaver.css">
 </head>
 <body>
 <a class="skip" href="#screen">Przejdź do widoku</a>
@@ -57,8 +58,30 @@
 </div>
 <button id="exit-kiosk" class="quiet-button" type="button" hidden>Opuść kiosk · Esc</button>
 <aside id="notification" role="status" hidden></aside>
-<div id="saver" hidden role="dialog" aria-modal="true" aria-label="Wygaszacz">
-    <div><time id="saver-clock"></time><p id="saver-date"></p><button id="wake" type="button">Wróć do stacji</button></div>
+<div id="saver" hidden role="dialog" aria-modal="true" aria-labelledby="saver-title">
+    <div class="saver-panorama" aria-hidden="true"></div>
+    <div class="saver-scope" aria-hidden="true"></div>
+    <section class="saver-console">
+        <header class="saver-brand"><img src="/static/radar-icon.svg" alt="" width="42" height="42">
+            <div><h2 id="saver-title">ADS-B Flight Center</h2><p id="saver-station"></p></div>
+        </header>
+        <div class="saver-time"><time id="saver-clock"></time><p id="saver-date"></p></div>
+        <div class="saver-telemetry">
+            <article class="saver-card saver-detections">
+                <h3>Samoloty wykryte dziś</h3>
+                <strong id="saver-count">—</strong>
+                <p id="saver-count-note">Unikalne egzemplarze · dzień stacji</p>
+            </article>
+            <article class="saver-card saver-weather">
+                <h3>Pogoda w okolicy radaru</h3>
+                <div class="saver-weather-reading"><svg id="saver-weather-icon" viewBox="0 0 32 32" width="38" height="38" aria-hidden="true"></svg>
+                    <strong id="saver-temperature">—</strong></div>
+                <p id="saver-weather-note">Oczekiwanie na dane</p>
+                <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>
+            </article>
+        </div>
+        <footer><button id="wake" type="button">Wróć do stacji</button></footer>
+    </section>
 </div>
 <script type="module" src="/static/console.js"></script>
 </body>

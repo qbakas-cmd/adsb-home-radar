@@ -4,6 +4,7 @@ import {observeAlerts,feedTransition,unlock,reconcileQuiet,demo} from "./audio-a
 import * as screens from "./screens.js";
 import {profile,ranking} from "./collector-views.js";
 import {presentation,kioskSelection} from "./presentation.js";
+import {screensaver} from "./screensaver.js";
 
 const paths={
     radar:["Radar Live","Sytuacja taktyczna odbiornika","M12 12 20 4 M3 12a9 9 0 1 0 9-9 M7 12a5 5 0 1 0 5-5"],
@@ -130,29 +131,13 @@ state.startDemo=()=>{
 };
 $("sound").onclick=unlock;
 const clock=new Intl.DateTimeFormat("pl-PL",{timeStyle:"medium",timeZone:"UTC"});
-const localClock=new Intl.DateTimeFormat("pl-PL",{hour:"2-digit",minute:"2-digit"});
-const localDate=new Intl.DateTimeFormat("pl-PL",{dateStyle:"full"});
-let active=Date.now();
-function wake(){
-    active=Date.now();$("saver").hidden=true;
-}
-$("wake").onclick=wake;
+const saver=screensaver();
 const stopKiosk=presentation();
-document.addEventListener("keydown",event=>{
-    if(event.key==="Escape")wake();
-    active=Date.now();
-});
-document.addEventListener("pointermove",()=>active=Date.now(),{passive:true});
-document.addEventListener("pointerdown",()=>active=Date.now(),{passive:true});
 function clockTick(){
     const now=new Date();
     $("clock").textContent=settings.timeLocal?now.toLocaleTimeString("pl-PL",{timeStyle:"medium"}):clock.format(now)+" UTC";
     $("command-local-date").textContent=now.toLocaleDateString("pl-PL",{weekday:"short",day:"numeric",month:"long",year:"numeric"});
-    $("saver-clock").textContent=localClock.format(now);
-    $("saver-date").textContent=localDate.format(now);
-    if(settings.idle>0&&now.getTime()-active>=settings.idle*60000&&$("notification").hidden){
-        if($("saver").hidden){$("saver").hidden=false;$("wake").focus();}
-    }
+    saver.tick(now);
     applyTheme();reconcileQuiet();
 }
 clockTick();

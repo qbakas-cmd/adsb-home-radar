@@ -6,6 +6,7 @@ import re
 import threading
 import time
 from contextlib import closing
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -177,6 +178,13 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/site":
             with closing(connect()) as db:
                 result = operations.site(db)
+        elif path == "/api/screensaver":
+            day = datetime.now(collector.TZ).date().isoformat()
+            with closing(connect()) as db:
+                location = operations.site(db)
+                detected = db.execute("SELECT count(*) FROM daily WHERE day=? AND hex!='000000'", (day,)).fetchone()[0]
+            result = {"day": day, "detected": detected, "timezone": collector.TZ_NAME,
+                      "weather_location": {key: round(location[key], 2) for key in ("lat", "lon")}}
         elif path == "/api/favorites":
             with closing(connect()) as db:
                 result = [r[0] for r in db.execute("SELECT hex FROM favorites ORDER BY hex")]
