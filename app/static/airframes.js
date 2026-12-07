@@ -1,5 +1,6 @@
 import {el,chart,state,metadata} from "./ui.js";
 import {svg,planePath} from "./plots.js";
+import {typeModels} from "./type-manufacturers.js";
 
 const carriers={
     LOT:["LOT Polish Airlines","lot.com"], DLH:["Lufthansa","lufthansa.com"],
@@ -15,7 +16,16 @@ const carriers={
     AAL:["American Airlines","aa.com"], UAL:["United Airlines","united.com"], DAL:["Delta Air Lines","delta.com"],
     EJU:["easyJet Europe","easyjet.com"], BEL:["Brussels Airlines","brusselsairlines.com"],
     IBE:["Iberia","iberia.com"], VLG:["Vueling","vueling.com"], BER:["Air Berlin","airberlin.com"],
-    NAX:["Norwegian","norwegian.com"], RCH:["US Air Mobility Command","amc.af.mil"]
+    NAX:["Norwegian","norwegian.com"], RCH:["US Air Mobility Command","amc.af.mil"],
+    EZS:["easyJet Switzerland","easyjet.com"], WUK:["Wizz Air UK","wizzair.com"],
+    RUK:["Ryanair UK","ryanair.com"], MAY:["Malta Air","ryanair.com"],
+    LDM:["Lauda Europe","ryanair.com"], CCA:["Air China","airchina.com"],
+    CSN:["China Southern Airlines","csair.com"], CES:["China Eastern Airlines","ceair.com"],
+    PGT:["Pegasus Airlines","flypgs.com"], SXS:["SunExpress","sunexpress.com"],
+    SVA:["Saudia","saudia.com"], ETD:["Etihad Airways","etihad.com"],
+    TRA:["Transavia","transavia.com"], VOE:["Volotea","volotea.com"],
+    BTI:["airBaltic","airbaltic.com"], AEE:["Aegean Airlines","aegeanair.com"],
+    ROT:["TAROM","tarom.ro"], JBU:["JetBlue","jetblue.com"], ICE:["Icelandair","icelandair.com"]
 };
 const cache=new Map(), queue=[];
 let pending=0;
@@ -62,11 +72,13 @@ export function identify(value, fallback={}){
     const hex=value.hex||fallback.hex||"";
     const call=(value.flight||value.callsign||fallback.flight||fallback.callsign||"").trim();
     const rawCode=String(value.airline||value.operator_icao||fallback.airline||"").toUpperCase();
-    const code=/^[A-Z]{3}$/.test(rawCode)?rawCode:call.match(/^([A-Z]{3})\d/i)?.[1]?.toUpperCase();
+    const observed=call.match(/^([A-Z]{3})\d/i)?.[1]?.toUpperCase();
+    const code=Object.hasOwn(carriers,observed)?observed:/^[A-Z]{3}$/.test(rawCode)?rawCode:observed;
     const carrier=carriers[code];
     const aircraftType=plane=>plane.icao_type||plane.t||(/^[A-Z0-9]{2,6}$/.test(plane.type??"")?plane.type:"");
+    const type=aircraftType(value)||aircraftType(fallback);
     return {hex,call:call||hex.toUpperCase(), registration:value.registration||value.r||fallback.registration||fallback.r||"",
-        model:value.model||value.desc||fallback.model||fallback.desc||"", type:aircraftType(value)||aircraftType(fallback),
+        model:value.model||value.desc||fallback.model||fallback.desc||(Object.hasOwn(typeModels,type)?typeModels[type]:""), type,
         operator:value.operator||fallback.operator||carrier?.[0]||code||"", code, domain:carrier?.[1]};
 }
 export function airlineBadge(root,id){
@@ -75,7 +87,14 @@ export function airlineBadge(root,id){
     const emblem=el(badge,"span",id.code||"•","airline-mark");
     if(id.domain){
         const img=el(badge,"img");img.alt="";img.width=24;img.height=24;img.loading="lazy";
-        img.onerror=()=>img.remove();img.onload=()=>emblem.remove();
+        img.hidden=true;
+        const direct=()=>{
+            img.onerror=()=>img.remove();
+            img.onload=()=>{img.hidden=false;emblem.remove();};
+            img.src="https://"+id.domain+"/favicon.ico";
+        };
+        img.onerror=direct;
+        img.onload=()=>{if(img.naturalWidth<=16)direct();else{img.hidden=false;emblem.remove();}};
         img.src="https://www.google.com/s2/favicons?sz=64&domain="+encodeURIComponent(id.domain);
     }
     el(badge,"span",id.operator);

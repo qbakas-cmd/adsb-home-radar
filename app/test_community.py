@@ -65,7 +65,7 @@ class CommunityTests(unittest.TestCase):
             with urlopen(req,timeout=5) as response:
                 return json.load(response)
         self.assertFalse(request("/api/setup")["ready"])
-        self.assertEqual(request("/health")["version"],"0.9.5-beta")
+        self.assertEqual(request("/health")["version"],"0.9.5.1-beta")
         with self.assertRaises(HTTPError) as invalid:
             request("/api/setup/test",{"token":"wrong","feed":upstream})
         self.assertEqual(invalid.exception.code,403)
@@ -114,3 +114,4 @@ class CommunityTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             normalize({"now":10,"aircraft":[]},100)
         self.assertEqual(normalize({"now":10,"aircraft":[]},10)["aircraft"],[])
+

@@ -186,6 +186,7 @@ class BetaTests(unittest.TestCase):
 
         upstream = run(http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture))
         patch.object(metadata, "BASE", upstream).start()
+        patch.object(metadata, "PUBLIC", False).start()
         patch.object(metadata, "CACHE", metadata.OrderedDict()).start()
         base = run(server.Server(("127.0.0.1", 0), server.Handler))
 
@@ -199,6 +200,14 @@ class BetaTests(unittest.TestCase):
         self.assertEqual((live[0]["country_code"], live[0]["country"]), ("MT","Malta"))
         self.assertNotIn("unused", live[0])
         self.assertNotIn("oat", live[1])
+        a = live[0]
+        from urllib.parse import urlencode
+        route_query = {"hex":a["hex"],"session":a["route_session"],"callsign":a["flight"]}
+        with patch.object(server.ROUTES,"lookup",return_value={"status":"unavailable"}):
+            self.assertEqual(get("/api/flight-route?"+urlencode(route_query)),{"status":"unavailable"})
+            with self.assertRaises(HTTPError) as stale:
+                get("/api/flight-route?"+urlencode({**route_query,"callsign":"OLDCALL"}))
+            self.assertEqual(stale.exception.code,404)
         with closing(collector.connect()) as db:
             self.assertNotIn("oat", {row[1] for row in db.execute("PRAGMA table_info(positions)")})
         self.assertEqual(get("/api/days")[0]["aircraft"], 2)

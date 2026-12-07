@@ -137,8 +137,10 @@ const saver=screensaver();
 const stopKiosk=presentation();
 function clockTick(){
     const now=new Date();
-    $("clock").textContent=settings.timeLocal?now.toLocaleTimeString("pl-PL",{timeStyle:"medium",timeZone:state.timezone}):clock.format(now)+" UTC";
-    $("command-local-date").textContent=now.toLocaleDateString("pl-PL",{weekday:"short",day:"numeric",month:"long",year:"numeric",timeZone:state.timezone});
+    const zone=settings.clockUtc?"UTC":state.timezone;
+    $("clock").textContent=zone==="UTC"?clock.format(now)+" UTC":
+        now.toLocaleTimeString("pl-PL",{hour:"2-digit",minute:"2-digit",second:"2-digit",timeZone:zone,timeZoneName:"short"});
+    $("command-local-date").textContent=now.toLocaleDateString("pl-PL",{weekday:"short",day:"numeric",month:"long",year:"numeric",timeZone:zone});
     if(!configuring)saver.tick(now);
     applyTheme();reconcileQuiet();
 }

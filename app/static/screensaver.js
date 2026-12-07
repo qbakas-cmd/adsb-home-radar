@@ -1,8 +1,6 @@
-import {$,get,settings} from "./ui.js";
+import {$,get,settings,state} from "./ui.js";
 import {svg} from "./plots.js";
 
-const clock=new Intl.DateTimeFormat("pl-PL",{hour:"2-digit",minute:"2-digit"});
-const date=new Intl.DateTimeFormat("pl-PL",{dateStyle:"full"});
 const number=new Intl.NumberFormat("pl-PL",{maximumFractionDigits:0});
 const weatherFields="temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m,is_day";
 const skyPaths={
@@ -29,6 +27,7 @@ export function screensaver(){
     const temperature=$("saver-temperature"),weatherNote=$("saver-weather-note"),icon=$("saver-weather-icon");
     let active=Date.now(), controller, priorFocus, nextStation=0, stationDay, stationDate;
     let weatherKey="", weather=null, nextWeather=0, weatherPending=false;
+    let zone,clock,date;
 
     function renderWeather(now){
         icon.replaceChildren();
@@ -117,6 +116,12 @@ export function screensaver(){
             if(stationDate?.format(now)!==stationDay)count.textContent="—";
             renderWeather(timestamp);
             overlay.hidden=false;wakeButton.focus({preventScroll:true});
+        }
+        const timezone=settings.clockUtc?"UTC":state.timezone;
+        if(!clock||timezone!==zone){
+            zone=timezone;
+            clock=new Intl.DateTimeFormat("pl-PL",{hour:"2-digit",minute:"2-digit",timeZone:zone});
+            date=new Intl.DateTimeFormat("pl-PL",{dateStyle:"full",timeZone:zone});
         }
         $("saver-clock").textContent=clock.format(now);
         $("saver-date").textContent=date.format(now);

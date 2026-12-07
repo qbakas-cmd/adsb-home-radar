@@ -19,6 +19,7 @@ import mqtt
 import operations
 import visual_data
 import station_config
+import flight_routes
 from collections import OrderedDict
 from collector import connect, status
 from metadata import lookup, military_flag
@@ -32,6 +33,7 @@ COMMAND_CACHE = (0, None)
 RANKING_QUERY = threading.BoundedSemaphore(1)
 SETUP_QUERY = threading.BoundedSemaphore(1)
 MAP_CACHE = OrderedDict()
+ROUTES = flight_routes.configured()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -249,6 +251,19 @@ class Handler(BaseHTTPRequestHandler):
                 result=[dict(r) for r in db.execute("SELECT * FROM daily ORDER BY last DESC LIMIT 100")]
         elif path=="/api/live":
             result=(collector.current_feed() or {}).get("aircraft", [])
+        elif path=="/api/flight-route":
+            query=parse_qs(url.query)
+            code,ticket=(query.get(key,[""])[0] for key in ("hex","session"))
+            call=flight_routes.callsign(query.get("callsign",[""])[0])
+            if not flight_routes.HEX.fullmatch(code) or not re.fullmatch(r"[0-9]{1,14}-[0-9]{1,12}",ticket) or not call:
+                self.send_json({"error":"Nieprawidłowa obserwacja"},400)
+                return
+            plane=next((p for p in (collector.current_feed() or {}).get("aircraft",[]) if p["hex"]==code
+                        and p["route_session"]==ticket and flight_routes.callsign(p.get("flight"))==call),None)
+            if plane is None:
+                self.send_json({"error":"Obserwacja wygasła lub zmienił się callsign"},404)
+                return
+            result=ROUTES.lookup(plane)
         elif path=="/api/gallery":
             try:
                 with closing(connect()) as db:

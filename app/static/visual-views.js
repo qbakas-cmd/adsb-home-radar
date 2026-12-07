@@ -1,7 +1,7 @@
 import {el,button,table,control,select,value,date,get,section,state,favorite} from "./ui.js";
 import {identify,airlineBadge,photo,airframe,carrierAliases} from "./airframes.js";
 import {svg} from "./plots.js";
-import {flightRoute,routeText} from "./flight-route.js";
+import {flightRoute,routeText,routeLabels,fr24} from "./flight-route.js";
 
 const subtitle=(root,text)=>el(root,"p",text,"muted");
 const fail=root=>subtitle(root,"Nie udało się odczytać danych. Spróbuj ponownie.");
@@ -104,16 +104,16 @@ function details(root,row,signal){
         }catch{if(!current.aborted){history.replaceChildren();fail(history);}}
     });
     const tracked=state.aircraft.find(p=>p.hex===row.hex);
-    const callsign=(tracked?.flight||row.callsign||"").trim();
-    if(/^[A-Z0-9]{2,12}$/i.test(callsign)){
+    if(tracked?.route_session&&tracked.flight?.trim()){
         button(tools,"Sprawdź trasę",async()=>{
             const tip=subtitle(body,"Pobieranie trasy…");
             try{
-                const route=await flightRoute(callsign);
-                if(!current.aborted)tip.textContent=route?routeText(route):"Brak danych trasy.";
+                const report=await flightRoute(tracked,current);
+                if(!current.aborted)tip.textContent=report?[routeLabels[report.status],report.route&&routeText(report.route)].filter(Boolean).join(" · "):routeLabels.unavailable;
             }catch{tip.textContent="Trasa niedostępna.";}
         });
     }
+    fr24(tools,tracked||row);
     star(tools,row);
     const close=button(tools,"Zamknij",()=>dialog.close());
     dialog.showModal();close.focus();

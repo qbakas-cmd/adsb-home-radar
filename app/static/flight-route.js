@@ -1,51 +1,48 @@
-import {geometry} from "./plots.js";
+import {get,date,el,button,link} from "./ui.js";
 
-const memory=new Map();
-let busy=0;
 const regions=new Intl.DisplayNames(["pl"],{type:"region",fallback:"none"});
-function airport(p){
-    const region=String(p.country_iso_name??"").toUpperCase();
-    return {iata:p.iata_code,icao:p.icao_code,city:p.municipality,country:/^[A-Z]{2}$/.test(region)?regions.of(region):null,
-        name:p.name,lat:p.latitude,lon:p.longitude};
+export const routeLabels={confirmed:"Potwierdzona trasa",probable:"Trasa prawdopodobna",
+    unverified:"Trasa niezweryfikowana",conflict:"Niezgodność danych",unavailable:"Brak danych o trasie"};
+export const observationKey=plane=>[plane?.hex,plane?.route_session,(plane?.flight||"").trim().toUpperCase()].join("|");
+export function countryLabel(airport){
+    const code=String(airport.country_code??"").toUpperCase();
+    return /^[A-Z]{2}$/.test(code)?regions.of(code):null;
 }
-export function flightRoute(value){
-    const flight=String(value||"").trim().toUpperCase();
-    if(!/^[A-Z0-9]{2,12}$/.test(flight))return Promise.resolve(null);
-    const cached=memory.get(flight);
-    if(cached&&cached.until>Date.now())return cached.request;
-    if(busy>=2)return Promise.resolve(null);
-    if(memory.size>=160)memory.delete(memory.keys().next().value);
-    busy++;
-    const entry={until:Date.now()+180000};
-    entry.request=fetch("https://api.adsbdb.com/v0/callsign/"+encodeURIComponent(flight),{signal:AbortSignal.timeout(4500)})
-      .then(async r=>{
-        if(!r.ok)return null;
-        const route=(await r.json()).response?.flightroute;
-        const a=route?.origin,b=route?.destination;
-        if(!a||!b)return null;
-        entry.until=Date.now()+3600000;
-        return {origin:airport(a),destination:airport(b)};
-      }).catch(()=>null).finally(()=>busy--);
-    memory.set(flight,entry);return entry.request;
+export function flightRoute(plane,signal){
+    if(!plane?.hex||!plane?.route_session||!plane?.flight?.trim())return Promise.resolve(null);
+    const query=new URLSearchParams({hex:plane.hex,session:plane.route_session,callsign:plane.flight.trim().toUpperCase()});
+    return get("/api/flight-route?"+query,AbortSignal.any([signal,AbortSignal.timeout(7500)]));
 }
-const validPosition=p=>p&&Number.isFinite(p.lat)&&Math.abs(p.lat)<=90&&Number.isFinite(p.lon)&&Math.abs(p.lon)<=180;
-const radians=Math.PI/180, earth=6371;
-export function routeAgreement(route,plane){
-    const {origin,destination}=route;
-    if(![origin,destination,plane].every(validPosition))return null;
-    const leg=geometry(origin,destination);
-    if(leg.km<1||leg.km>19950)return null;
-    const start=geometry(origin,plane);
-    const end=geometry(plane,destination);
-    const delta=start.km/earth,difference=(start.bearing-leg.bearing)*radians;
-    const along=earth*Math.atan2(Math.sin(delta)*Math.cos(difference),Math.cos(delta));
-    const distance=along<0||along>leg.km?Math.min(start.km,end.km):
-        earth*Math.abs(Math.asin(Math.max(-1,Math.min(1,Math.sin(delta)*Math.sin(difference)))));
-    const tolerance=Math.min(550,Math.max(175,leg.km*.22));
-    const heading=Number.isFinite(plane.track)&&end.km>100
-        &&Math.abs(((plane.track-end.bearing+540)%360+360)%360-180)>105;
-    return {distance,unlikely:distance>tolerance,heading};
+export function fr24(root,plane){
+    const reg=(plane.r||plane.registration||"").trim().toLowerCase();
+    const call=(plane.flight||plane.callsign||"").trim().toUpperCase();
+    const path=/^[a-z0-9-]{2,18}$/.test(reg)?"/data/aircraft/"+reg:
+        /^[A-Z0-9]{2,12}$/.test(call)?"/"+call:"/";
+    const control=link(root,"Sprawdź w FR24","https://www.flightradar24.com"+path,"plain-link");
+    control.target="_blank";control.rel="noopener noreferrer";
+    return control;
 }
 export function routeText(route){
-    return [route.origin,route.destination].map(p=>[p.iata||p.icao,p.city||p.name].filter(Boolean).join(" · ")).join(" → ");
+    return [route.origin,...(route.stops||[]),route.destination].map(p=>p.iata||p.icao||"—").join(" → ");
+}
+export function diagnostics(root,report,signal){
+    const modal=el(root,"dialog",undefined,"flight-dialog route-diagnostics");
+    const content=el(modal,"section",undefined,"detail-profile flow");
+    el(content,"h2","Diagnostyka trasy");
+    el(content,"p","Obserwacja: "+date(report.observed_at)+" · Zapytanie: "+date(report.updated_at),"muted");
+    for(const entry of report.diagnostics){
+        const card=el(content,"article",undefined,"panel station-route-evidence");
+        el(card,"strong",entry.source);
+        el(card,"p",entry.route?routeText(entry.route):({missing:"Brak wpisu",error:"Błąd połączenia",
+            limited:"Limit zapytań",queued:"Oczekiwanie na zbiorcze zapytanie"}[entry.status]||"Brak danych"));
+        if(entry.geometry){
+            el(card,"small",entry.geometry.distance_km+" km od najbliższego odcinka · próg "+entry.geometry.limit_km+" km"+
+                (entry.geometry.contrary_track?" · kurs rozbieżny":""));
+        }
+        if(entry.diverted)el(card,"small","Dostawca wskazał przekierowanie.");
+    }
+    const dismiss=()=>modal.close();
+    signal.addEventListener("abort",dismiss,{once:true});
+    modal.addEventListener("close",()=>{signal.removeEventListener("abort",dismiss);modal.remove();},{once:true});
+    button(content,"Zamknij",dismiss);modal.showModal();
 }

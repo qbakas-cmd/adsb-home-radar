@@ -125,12 +125,12 @@ export function installationPanel(root,signal){
             if(res.status===404){status.textContent="Repozytorium nie ma opublikowanego stabilnego wydania.";return;}
             if(!res.ok)throw Error();
             const release=await res.json();
-            const parts=tag=>tag?.match(/^v?(\d+)\.(\d+)\.(\d+)(-[\w.-]+)?$/);
+            const parts=tag=>tag?.match(/^v?(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?(-[\w.-]+)?$/);
             const available=parts(release.tag_name),local=parts(installed);
             let newer=null;
             if(available&&local){
-                const difference=[1,2,3].map(i=>Number(available[i])-Number(local[i])).find(n=>n!==0)??0;
-                newer=difference>0||difference===0&&Boolean(local[4])&&!available[4];
+                const difference=[1,2,3,4].map(i=>Number(available[i]||0)-Number(local[i]||0)).find(n=>n!==0)??0;
+                newer=difference>0||difference===0&&Boolean(local[5])&&!available[5];
             }
             status.textContent=(newer===true?"Dostępna aktualizacja":newer===false?"Brak nowszego wydania":"Najnowsze opublikowane wydanie")+
                 " · "+release.tag_name;

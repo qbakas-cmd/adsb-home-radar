@@ -2,7 +2,7 @@ import {el,button,link,chart,value,get,state,settings,set,select,favorite} from 
 import {scope,targets,geometry,altitude,color,svg,planePath,directions} from "./plots.js";
 import {identify,airlineBadge,photo} from "./airframes.js";
 import {radarCard} from "./visual-views.js";
-import {flightRoute,routeAgreement} from "./flight-route.js";
+import {flightRoute,observationKey,countryLabel,routeLabels,fr24,diagnostics} from "./flight-route.js";
 import {alarmLabel,showTelemetry,sidePlane,vertical} from "./flight-telemetry.js";
 import {flag} from "./country-flag.js";
 import {aircraftAltitude,aircraftSpeed,aircraftDistance} from "./units.js";
@@ -140,44 +140,55 @@ function telemetry(root,footer,signal){
     };
 }
 
-function routePanel(root,flight,signal){
+function routePanel(root,signal){
     const panel=el(root,"section",undefined,"cc-flight-route");
-    el(panel,"h3","Trasa według ADSBdb");
-    const summary=el(panel,"p","Pobieranie trasy…","muted");
-    let route,plane,status;
-    function check(){
-        if(!status||!route)return;
-        const agreement=routeAgreement(route,plane);
-        const warning=Boolean(agreement?.unlikely);
-        panel.classList.toggle("cc-route-warning",warning);
-        status.hidden=Boolean(agreement&&!warning);
-        if(warning){
-            status.textContent="Trasa wątpliwa · ok. "+Math.round(agreement.distance)+" km od osi trasy"+
-                (agreement.heading?" · kurs rozbieżny":"");
-        }else status.textContent=agreement?"":"Brak danych do weryfikacji położenia";
+    const bar=el(panel,"div",undefined,"cc-route-topline");
+    const title=el(bar,"h3","Brak danych o trasie");
+    const content=el(panel,"div");
+    const foot=el(panel,"div",undefined,"cc-route-foot");
+    let last="", next=0, busy=false;
+    function airport(row,airport,label){
+        const end=el(row,"div",undefined,"cc-route-airport");
+        el(end,"small",label);
+        const code=el(end,"strong",airport.iata||airport.icao||"—");
+        code.title=airport.name||"";
+        if(!airport.iata&&airport.icao)el(end,"small","ICAO","route-code-system");
+        el(end,"span",airport.city||airport.name||"Miasto niedostępne");
+        el(end,"small",countryLabel(airport)||"Państwo niedostępne");
     }
-    flightRoute(flight).then(result=>{
-        if(signal.aborted||!panel.isConnected)return;
-        route=result;
-        if(!route){summary.textContent="Trasa niedostępna";return;}
-        summary.remove();
-        const row=el(panel,"div",undefined,"cc-route-airports");
-        function airport(airport,label){
-            const end=el(row,"div",undefined,"cc-route-airport");
-            el(end,"small",label);
-            const code=el(end,"strong",airport.iata||airport.icao||"—");
-            code.title=airport.name||"";
-            if(!airport.iata&&airport.icao)el(end,"small","ICAO","route-code-system");
-            el(end,"span",airport.city||airport.name||"Miasto niedostępne");
-            el(end,"small",airport.country||"Państwo niedostępne");
+    function render(report,plane){
+        content.replaceChildren();foot.replaceChildren();
+        const status=report?.status||"unavailable";
+        title.textContent=routeLabels[status];
+        panel.classList.toggle("cc-route-warning",status==="conflict");
+        if(report?.route){
+            const row=el(content,"div",undefined,"cc-route-airports");
+            airport(row,report.route.origin,"Wylot");
+            sidePlane(el(row,"div",undefined,"cc-route-plane"));
+            airport(row,report.route.destination,"Przylot");
+            if(report.route.stops?.length)el(content,"small","Przez "+report.route.stops.map(p=>p.iata||p.icao||"—").join(", "),"muted");
         }
-        airport(route.origin,"Wylot");
-        sidePlane(el(row,"div",undefined,"cc-route-plane"));
-        airport(route.destination,"Przylot");
-        status=el(panel,"p",undefined,"cc-route-status");
-        check();
-    });
-    return current=>{plane=current;check();};
+        if(report?.updated_at){
+            const time=new Date(report.updated_at*1000).toISOString().slice(11,16)+" UTC";
+            const sources=report.source||report.diagnostics.map(p=>p.source).join(" / ");
+            el(foot,"small",[sources,time].filter(Boolean).join(" · "),"muted");
+        }
+        fr24(foot,plane);
+        if(report?.diagnostics.length)button(foot,"Diagnostyka",()=>diagnostics(root,report,signal),"plain-link");
+    }
+    return async plane=>{
+        const key=observationKey(plane),now=Date.now();
+        if(key!==last){last=key;next=0;busy=false;render(null,plane);}
+        if(busy||now<next||!plane.route_session)return;
+        busy=true;next=now+25000;
+        try{
+            const report=await flightRoute(plane,signal);
+            if(signal.aborted||key!==last)return;
+            if(report?.pending){next=Date.now()+5000;return;}
+            if(!report||report.session===plane.route_session)render(report,plane);
+        }catch{if(!signal.aborted&&key===last)render(null,plane);}
+        finally{if(key===last)busy=false;}
+    };
 }
 
 function selected(root,signal){
@@ -201,7 +212,7 @@ function selected(root,signal){
     function render(plane){
         currentPlane=plane;
         const next=plane?.hex||"";
-        const key=plane?[plane.desc,plane.r,plane.flight,plane.operator,plane.airline,plane.t,plane.country_code].join("|"):"";
+        const key=plane?[plane.desc,plane.r,plane.flight,plane.operator,plane.airline,plane.t,plane.country_code,plane.route_session].join("|"):"";
         if(lastHex!==next||lastIdentity!==key||!identity.children.length){
             lastHex=next;lastIdentity=key;
             cardAbort?.abort();cardAbort=new AbortController();
@@ -256,7 +267,7 @@ function selected(root,signal){
                     registration(detail);
                 }).catch(()=>{});
             }
-            if(!plane.demo&&plane.flight)updateRoute=routePanel(identity,plane.flight,render);
+            if(!plane.demo)updateRoute=routePanel(identity,render);
             const panel=el(identity,"div",undefined,"cc-metrics");
             for(const [name,label] of [["altitude","Wysokość"],["speed","Prędkość"],["distance","Odległość"],["heading","Kierunek"]]){
                 const cell=el(panel,"div");icon(cell,name);const copy=el(cell,"div");el(copy,"span",label);

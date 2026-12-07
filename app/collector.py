@@ -13,6 +13,7 @@ import visual_data
 import metadata
 from aircraft_countries import classify, name as country_name
 import station_config
+from flight_routes import ObservationIndex
 from receiver_sources import LocalSource
 DB=os.environ.get("RADAR_DB","/data/history.sqlite")
 FEED=os.environ.get("RADAR_FEED","")
@@ -24,6 +25,7 @@ MAX_DB_BYTES=int(os.environ.get("RADAR_MAX_DB_MB","512"))*1024*1024
 RETENTION_DAYS=max(0,int(os.environ.get("RADAR_POSITION_DAYS","0")))
 feed={"aircraft":[]}
 live=[]
+observations=ObservationIndex()
 def connect():
     db=sqlite3.connect(DB,timeout=10)
     db.row_factory=sqlite3.Row
@@ -127,6 +129,7 @@ def ingest(data, now, trim=False):
     previous_messages = status.get("messages")
     current_messages = number(data.get("messages"))
     rate = (current_messages-previous_messages)/(now-prior_time) if (prior_time is not None and now>prior_time and previous_messages is not None and current_messages is not None and current_messages>=previous_messages) else None
+    observations.attach(snapshot,now)
     live = snapshot
     feed = {"aircraft": snapshot, "messages": number(data.get("messages")), "now": now}
     status.update(last_success=now, error=None, aircraft=len(rows), positioned=len(snapshot),
@@ -143,7 +146,7 @@ def enrich_catalog():
             with closing(connect()) as db, db:
                 pending = collection.sync(db, now)
             with closing(connect()) as db:
-                code = visual_data.next_identity(db, current, now) if metadata.BASE else None
+                code = visual_data.next_identity(db, current, now) if metadata.enabled() else None
             if code:
                 result = metadata.lookup(code)
                 with closing(connect()) as db, db:
@@ -151,7 +154,7 @@ def enrich_catalog():
                     if result:
                         collection.queue(db, (code,))
                 turn += 1
-                time.sleep(.65)
+                time.sleep(2 if metadata.PUBLIC else .65)
             else:
                 time.sleep(.65 if pending else 10)
         except (sqlite3.Error, OSError):

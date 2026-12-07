@@ -96,7 +96,7 @@ export function options(root,signal){
     const style=section(grid,"Radar i wygląd");
     number(style,"Obrót radaru °","rotation",0,359);
     toggle(style,"Etykiety miejscowości","cities");
-    toggle(style,"Zegar w czasie lokalnym","timeLocal");
+    toggle(style,"Pokazuj UTC zamiast czasu stacji","clockUtc");
     toggle(style,"Automatycznie prezentuj samoloty na radarze","radarCycle");
     toggle(style,"Podkład OpenStreetMap na radarze","radarTiles");
     select(style,"Motyw",[["control","Centrum kontroli"],["beskidy","Beskidy"],["night","Nocny"]],settings.theme,v=>{set("theme",v);applyTheme();});

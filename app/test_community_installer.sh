@@ -39,7 +39,7 @@ def api(path, payload=None):
                          headers={"Content-Type":"application/json"}),timeout=10) as response:
         return json.load(response)
 
-assert api("/health")["version"]=="0.9.5-beta"
+assert api("/health")["version"]=="0.9.5.1-beta"
 assert not api("/api/setup")["ready"]
 token=os.environ["SETUP_TOKEN"]
 try:
@@ -68,3 +68,4 @@ sh ./install.sh rollback "$(dirname "$copy")"
 curl -fsS http://127.0.0.1:18179/api/setup | python3 -c 'import json,sys; assert json.load(sys.stdin)["ready"]'
 sh ./install.sh uninstall
 docker volume inspect "${FLIGHT_CENTER_PROJECT}_radar-history" >/dev/null
+

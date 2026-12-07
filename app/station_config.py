@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import operations
 from receiver_sources import DISCOVERY, PLANNED, LocalSource, discover, feed_url
 
-VERSION = "0.9.5-beta"
+VERSION = "0.9.5.1-beta"
 THEMES = {"control","beskidy","night"}
 
 
@@ -75,3 +75,4 @@ def probe(data):
         additional = [v.strip() for v in os.getenv("RADAR_DISCOVERY_URLS","").split(",") if v.strip()]
         return discover([*additional[:2],*DISCOVERY])
     return LocalSource(data.get("feed")).preview()
+
