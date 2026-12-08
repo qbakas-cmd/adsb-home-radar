@@ -28,7 +28,7 @@ test ! -e "$FLIGHT_CENTER_HOME"
 
 previous=981ca2b3f9b9eecde15027ec323b95c01b7cce31
 mkdir "$stage/previous"
-git archive "$previous" app | tar -xf - -C "$stage/previous"
+git -C "$source_dir/.." archive "$previous" app | tar -xf - -C "$stage/previous"
 sh "$stage/previous/app/install.sh" install
 export SETUP_TOKEN=$(sed -n 's/^RADAR_SETUP_TOKEN=//p' "$FLIGHT_CENTER_HOME/.env")
 python3 - <<'PY'
