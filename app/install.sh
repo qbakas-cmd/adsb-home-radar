@@ -90,7 +90,10 @@ managed_base() {
         return 0
     fi
     # The unmodified 0.9.5.1 template predates the fingerprint.
-    [ "$(sha256sum < "$INSTALL/compose.yaml" | cut -d ' ' -f1)" = "603fddf2d18c8bb6769916467d2f3852da91f7d388b9c7d6364cd3b6a5fac80a" ]
+    case "$(sha256sum < "$INSTALL/compose.yaml" | cut -d ' ' -f1)" in
+        603fddf2d18c8bb6769916467d2f3852da91f7d388b9c7d6364cd3b6a5fac80a|1a97ef04dd303c21a034f29b63267bfb3b77bbb160fa0a2f3d269a6906f39e72) return 0 ;;
+        *) return 1 ;;
+    esac
 }
 
 fingerprint() { sha256sum < "$INSTALL/compose.yaml" | cut -d ' ' -f1 > "$INSTALL/.compose-managed.sha256"; }

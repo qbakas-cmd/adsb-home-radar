@@ -62,7 +62,7 @@ assert api("/api/live")[0]["observation_source"]=="local"
 assert api("/api/screensaver")["detected"]==1
 PY
 # Recreate the exact deployed 0.9.5.1 base, with local settings outside it.
-sed '/^    labels:$/,+1d' compose.yaml > "$FLIGHT_CENTER_HOME/compose.yaml"
+sed -e '/^    labels:$/,+1d' -e '$s/$/\r/' compose.yaml > "$FLIGHT_CENTER_HOME/compose.yaml"
 rm "$FLIGHT_CENTER_HOME/.compose-managed.sha256"
 cp "$FLIGHT_CENTER_HOME/compose.yaml" "$stage/compose-0951.yaml"
 test "$(sha256sum < "$FLIGHT_CENTER_HOME/compose.yaml" | cut -d ' ' -f1)" = 603fddf2d18c8bb6769916467d2f3852da91f7d388b9c7d6364cd3b6a5fac80a
