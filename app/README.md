@@ -1,4 +1,4 @@
-# IKAR1090 · Beta 0.9.5.2
+# IKAR1090 · Beta 0.9.6
 
 **Domowa stacja obserwacji lotniczej** to lekki pulpit ruchu ADS-B z własnego odbiornika.
 Radar Live, PlaneSpotter, kolekcja z rankingami, Replay, Heatmap, analiza
@@ -12,10 +12,10 @@ zapisywane w lokalnej bazie SQLite.
 
 ## Źródła i zachowanie widoków
 
-Rejestr zmian wydania opisano w [IKAR1090 0.9.5.2](IKAR-0952.md).
+Wydanie [0.9.6](INTERNET-RADAR.md) dodaje Internet Radar. Zmiany [0.9.5.2](IKAR-0952.md) pozostają dostępne.
 
 Tryb LOCAL współpracuje z endpointem `aircraft.json` odbiornika readsb,
-tar1090 lub dump1090. Rozszerzenia INTERNET i HYBRID są planowane.
+tar1090 lub dump1090. Tryb INTERNET korzysta z adsb.lol. HYBRID jest planowany na 0.9.7.
 
 Radar Live sprawdza trasę względem aktualnej obserwacji i odcinków między
 lotniskami. Wątpliwe wyniki pozostają w diagnostyce, a potwierdzenie wymaga
@@ -28,3 +28,5 @@ na licencji CC0 1.0, według dokładnego kodu typu. Mapa korzysta z danych
 opcjonalnego podkładu [OpenStreetMap](https://www.openstreetmap.org/copyright).
 Panorama w SkyView jest ilustracją.
 
+
+- [Tryb INTERNET i porównanie dostawców](INTERNET-RADAR.md)

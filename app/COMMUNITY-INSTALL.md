@@ -1,4 +1,4 @@
-# IKAR1090 0.9.5.2 · Community Installer
+# IKAR1090 0.9.6 · Community Installer
 
 ## Instalacja
 
@@ -113,7 +113,7 @@ i uruchom tylko `radar-history` z tym samym wolumenem.
 - Adapter LOCAL czyta udokumentowany JSON odbiornika, ogranicza odpowiedź
   do 8 MiB, odrzuca zbyt stary znacznik czasu i deduplikuje ICAO w migawce.
   Świeże detekcje mają etykietę `observation_source=local`. `/health`
-  zawiera osobne pola źródeł. INTERNET i HYBRID są planowane.
+  zawiera osobne pola źródeł. Tryb INTERNET korzysta z osobnej bazy. HYBRID jest planowany na 0.9.7.
 - Statystyki historyczne pozostają w obecnych tabelach SQLite. W 0.9.5
   historia pochodzi wyłącznie z odbioru lokalnego. Adaptery internetowe
   będą wymagać osobnego zapisu pochodzenia detekcji i reguły scalania źródeł.
@@ -147,3 +147,5 @@ korzystać z nowego szablonu w takiej instalacji, porównaj go z własną
 konfiguracją i przenieś lokalne zmiany do pliku override albo .env.
 Rollback przywraca poprzedni obraz oraz zachowany szablon zarządzany.
 
+
+W kreatorze 0.9.6 można wybrać [INTERNET](INTERNET-RADAR.md) bez odbiornika. Po aktualizacji dotychczasowa instalacja pozostaje w LOCAL. Instalator wykonuje kopie obu baz, o ile istnieją.

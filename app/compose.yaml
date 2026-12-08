@@ -6,6 +6,7 @@ services:
     labels:
       org.opencontainers.image.title: IKAR1090
     environment:
+      RADAR_ADSB_LOL_KEY: ${RADAR_ADSB_LOL_KEY:-}
       RADAR_FEED: ${RADAR_FEED:-}
       RADAR_DISCOVERY_URLS: ${RADAR_DISCOVERY_URLS:-}
       RADAR_SETUP_TOKEN: ${RADAR_SETUP_TOKEN:-}

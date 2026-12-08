@@ -65,8 +65,9 @@ def run(host):
         while True:
             if client.is_connected():
                 health = collector.status.copy()
-                payload = {"receiver": "ON" if collector.current_feed() and not health["error"] else "OFF",
-                           "aircraft": health["aircraft"], "positioned": health["positioned"]}
+                local=collector.station.get("mode","LOCAL")=="LOCAL"
+                payload = {"receiver": "ON" if local and collector.current_feed() and not health["error"] else "OFF",
+                           "aircraft": health["aircraft"] if local else None, "positioned": health["positioned"] if local else None}
                 client.publish(topic + "/state", json.dumps(payload), retain=True)
             time.sleep(15)
     except (ImportError, OSError, ValueError):

@@ -51,6 +51,7 @@ export function altitude(plane) {
 export const planePath="M0 -10 L2 -3 L9 1 V4 L2 2 V7 L4 9 V11 L0 10 L-4 11 V9 L-2 7 V2 L-9 4 V1 L-2 -3 Z";
 export function color(plane) {
     if (["7500","7600","7700"].includes(String(plane.squawk))) return "var(--danger)";
+    if (plane.observation_source==="internet") return "#9ad9ff";
     if ((Number(plane.dbFlags)&1) || plane.military) return "#c3a5fa";
     if (/^(FDX|UPS|CLX|GTI|BCS|BOX|ABW)/.test(plane.flight||"")) return "#80b5ff";
     if (/^(EC|H[0-9]|R22|R44|R66|B06|B47|S76|S92|AW|A109|A139)/.test(plane.t||"")) return "#a0dda6";
@@ -131,11 +132,12 @@ export function targets(scope, aircraft, trails, active, rotation, range, select
     const {layer,position}=scope;
     layer.replaceChildren();
     const entries=[];
+    let selectedMarker;
     for(const plane of aircraft){
         const [x,y,km]=position(plane);
         if(km>range)continue;
         const tint=color(plane), selected=active===plane.hex;
-        const track=(trails.get(plane.hex)||[]).map(position).filter(p=>p[2]<=range);
+        const track=settings.radarTrails?(trails.get(plane.hex)||[]).slice(-5).map(position).filter(p=>p[2]<=range):[];
         if(track.length>1){
             svg(layer,"path",{d:traceD(track),fill:"none",stroke:tint,opacity:selected?.9:.56,
                 "stroke-width":selected?1.55:1.04,"stroke-dasharray":"3 3","stroke-linecap":"round"});
@@ -147,9 +149,12 @@ export function targets(scope, aircraft, trails, active, rotation, range, select
         svg(marker,"circle",{r:selected?15:10.5,fill:selected?"#04222d":"transparent",stroke:selected?"#ffcd68":"transparent","stroke-width":selected?1.35:0});
         svg(marker,"path",{d:planePath,transform:"rotate("+((Number(plane.track)||0)-rotation)+") scale(.88)",fill:tint,class:"command-plane"});
         entries.push({plane,x,y,km,tint,selected});
+        if(selected)selectedMarker=marker;
         marker.onclick=()=>select(plane.hex);
         marker.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();select(plane.hex);}};
     }
+    if(selectedMarker)layer.append(selectedMarker);
+    layer.classList.toggle("dense-targets",entries.length>=100);
     placeLabels(scope,entries);
 }
 
@@ -180,8 +185,9 @@ function placeLabels({layer,labelSlots,textWidths},entries){
         const w=Math.ceil(Math.max(width(title,"t:"+label),width(detail,"d:"+distance)))+8,h=29;
         const gap=selected?20:14;
         const sites=[[gap,-h/2],[-gap-w,-h/2],[gap,-h-gap],[-gap-w,-h-gap],[gap,gap],[-gap-w,gap],[-w/2,-h-gap],[-w/2,gap],[gap+22,-h/2],[-gap-w-22,-h/2]];
+        if(selected)for(const offset of [45,80,120,165])sites.push([offset,-h/2],[-offset-w,-h/2],[-w/2,-h-offset],[-w/2,offset]);
         const previous=labelSlots.get(plane.hex);
-        const order=[...(previous===undefined?[]:[previous]),...sites.keys()];
+        const order=[...(previous===undefined||previous>=sites.length?[]:[previous]),...sites.keys()];
         const index=order.find(i=>{
             const [dx,dy]=sites[i],b=[x+dx,y+dy,x+dx+w,y+dy+h];
             return b[0]>=-268&&b[1]>=-264&&b[2]<=268&&b[3]<=264&&!occupied.some(other=>overlaps(b,other));

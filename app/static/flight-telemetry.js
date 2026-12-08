@@ -83,7 +83,8 @@ export function showTelemetry(root,initial,signal){
     const arrow=svg(compass,"path",{d:"M50 20v33m-6-6 6 6 6-6",stroke:"#7cf8e5","stroke-width":3,fill:"none"});
     el(weather.content,"small","Wartości wyznaczone przez readsb z dostępnych danych samolotu.","muted");
     const transponder=facts("Transponder",["SQUAWK","Emergency","Kategoria ADS-B","Wersja ADS-B","NIC","NACp","SIL"]);
-    const radio=facts("Odbiór radiowy",["RSSI","Wiadomości","Od ostatniej wiadomości","Od ostatniej pozycji","Źródło danych"]);
+    const internet=initial.observation_source==="internet"||state.mode==="INTERNET";
+    const radio=facts(internet?"Źródło pozycji":"Odbiór radiowy",["RSSI","Wiadomości","Od ostatniej wiadomości","Od ostatniej pozycji","Źródło danych"]);
     const gauge=el(radio.content,"div",undefined,"flight-rssi");
     gauge.setAttribute("role","meter");gauge.setAttribute("aria-valuemin","-50");
     gauge.setAttribute("aria-valuemax","0");gauge.setAttribute("aria-label","Orientacyjna siła sygnału RSSI");
@@ -138,7 +139,7 @@ export function showTelemetry(root,initial,signal){
             Number.isFinite(plane.sil)?number(plane.sil)+({perhour:" · na godzinę",persample:" · na próbkę"}[plane.sil_type]??""):missing]);
         transponder.fields[0].classList.toggle("flight-squawk-alert",Boolean(alarm));
         radio.update([measure(plane.rssi,1,"dBFS",1),number(plane.messages),measure(plane.seen,1,"s",1),
-            measure(plane.seen_pos,1,"s",1),text(plane.type)]);
+            measure(plane.seen_pos,1,"s",1),internet?[state.provider?.name,plane.type].filter(Boolean).join(" · "):text(plane.type)]);
         gauge.hidden=!Number.isFinite(plane.rssi);
         if(!gauge.hidden){
             const level=Math.max(-50,Math.min(0,plane.rssi));

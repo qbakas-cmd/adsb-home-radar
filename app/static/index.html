@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#020c15">
-<title>IKAR1090 · Beta 0.9.5.2</title>
+<title>IKAR1090 · Beta 0.9.6</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/static/console.css">
 <link rel="stylesheet" href="/static/visual.css">
@@ -35,7 +35,7 @@
         <button id="nav-toggle" class="quiet-button" type="button" aria-controls="navigation" aria-expanded="false">☰ Menu</button>
         <div class="command-station">
             <svg viewBox="0 0 28 36" aria-hidden="true"><path d="M14 12 7 34m7-22 7 22M10 26h8m-7-6h6M10 14a5 5 0 1 1 8 0M6 17a10 10 0 1 1 16 0M3 20a14 14 0 1 1 22 0" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></svg>
-            <div><strong id="command-station-name">Stacja ADS-B</strong><small id="command-station-alt"></small></div>
+            <div><strong id="command-station-name">Stacja ADS-B</strong><small><span id="command-mode"></span> · <span id="command-station-alt"></span></small></div>
         </div>
         <div class="command-clock"><time id="clock"></time><small id="command-local-date"></small></div>
         <span class="sr-only"><i id="status-dot"></i><span id="status">Łączenie z odbiornikiem</span></span>
@@ -56,7 +56,7 @@
     <aside class="rail" id="main-rail" aria-label="Nawigacja główna">
         <button id="nav-close" class="quiet-button" type="button" aria-label="Zwiń menu">×</button>
         <nav id="navigation"></nav>
-        <div class="rail-foot"><span>IKAR1090</span><strong>Beta 0.9.5.1</strong></div>
+        <div class="rail-foot"><span>IKAR1090</span><strong>Beta 0.9.6</strong></div>
     </aside>
     <div class="workspace"><main id="screen" tabindex="-1"></main></div>
 </div>

@@ -8,6 +8,8 @@ DEFAULT_SITE = (0, 0, 0)
 
 
 def record_schema(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS verified_reception (lat REAL, lon REAL, km REAL NOT NULL,
+        PRIMARY KEY(lat,lon)) WITHOUT ROWID""")
     db.execute("""CREATE TABLE IF NOT EXISTS range_fix (observed REAL, hex TEXT, lat REAL, lon REAL,
         alt_ft REAL, source TEXT, nic INTEGER, nac_p INTEGER, sil INTEGER, rssi REAL,
         PRIMARY KEY(observed,hex)) WITHOUT ROWID""")
@@ -161,7 +163,7 @@ def save_coverage(db, entries):
         ON CONFLICT(lat,lon,sector,band) DO UPDATE SET km=max(km,excluded.km)""", entries)
 
 
-def observe(db, aircraft, now, day, hour):
+def observe(db, aircraft, now, day, hour, coverage_enabled=True):
     origin = site(db)
     start = math.radians(origin["lat"])
     cells = {}
@@ -186,7 +188,7 @@ def observe(db, aircraft, now, day, hour):
         # Keep the operator code even when network enrichment is unavailable.
         airline = callsign[:3] if re.fullmatch(r"[A-Z]{3}[0-9][A-Z0-9]*", callsign) else ""
         summary.append((day,plane["hex"],callsign,distance,slow,hour,heading,airline,None))
-        if not numeric(alt, -3000, 100000):
+        if not coverage_enabled or not numeric(alt, -3000, 100000):
             continue
         sector = int((math.degrees(angle) % 360) // 5)
         band = min(3, max(0, int(alt * .3048 // 3000)))
@@ -198,6 +200,22 @@ def observe(db, aircraft, now, day, hour):
     upsert_catalog(db, entries)
     save_summary(db, summary)
     save_coverage(db, ((origin["lat"], origin["lon"], *key, km) for key, km in cells.items()))
+    if cells:
+        bounds=(origin["lat"],origin["lon"])
+        verified = db.execute("SELECT km FROM verified_reception WHERE lat=? AND lon=?",bounds).fetchone()
+        threshold = verified[0] if verified else 0
+        bucket = int(now)//30*30
+        for row in sorted(summary,key=lambda item:item[3],reverse=True):
+            if row[3]<=threshold:
+                break
+            plane = next(p for p in aircraft if p["hex"]==row[1])
+            if not numeric(plane.get("alt_geom",plane.get("alt_baro")),-3000,100000):
+                continue
+            prior=db.execute("""SELECT lat,lon,bucket FROM positions WHERE hex=? AND bucket BETWEEN ? AND ?
+                ORDER BY bucket DESC LIMIT 1""",(row[1],bucket-90,bucket-30)).fetchone()
+            if prior and not impossible_jump(plane,prior,bucket-prior["bucket"]+30):
+                db.execute("INSERT OR REPLACE INTO verified_reception VALUES (?,?,?)",(*bounds,row[3]))
+                break
     if summary:
         winner=max(summary,key=lambda row:row[3])
         previous=db.execute("SELECT max(distance_km) FROM range_record WHERE day=?",(day,)).fetchone()[0]

@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 MAX_BYTES = 8 * 1024 * 1024
-PLANNED = ("INTERNET", "HYBRID")
+PLANNED = ("HYBRID",)
 DISCOVERY = (
     "http://host.docker.internal/tar1090/data/aircraft.json",
     "http://host.docker.internal/dump1090/data/aircraft.json",

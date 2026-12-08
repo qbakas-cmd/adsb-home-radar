@@ -55,3 +55,22 @@ body.app-fullscreen:not(.rail-expanded) #main-rail:is(:focus-within,:hover) nav 
 .cc-activity-hits button {min-width:0;min-height:0;border:0;border-radius:0;padding:0;background:transparent;box-shadow:none}
 .cc-activity-hits button:hover,.cc-activity-hits button:focus-visible {background:#d6fbff18;outline:1px solid #ffd078;outline-offset:-1px}
 @media(max-width:1050px){.cc-activity-wrap {--hour-axis:12px}}
+
+.airline-badge img.light-logo {object-fit:contain;background:#e8f4fa;border-radius:4px;padding:3px}
+.cc-position-source {display:block;color:#a6d9fc;font-size:10px;margin-bottom:3px}
+.cc-device>.command-icon {width:40px;height:40px;flex-shrink:0}
+.cc-activity-wrap {--hour-axis:13px}
+.cc-activity-times span {transform:none;visibility:hidden;font-size:9px}
+.cc-activity-times span:nth-child(3n+1),.cc-activity-times span:last-child {visibility:visible}
+@media(min-width:1500px){
+    .cc-footer {grid-template-columns:1fr .95fr 1.28fr}
+    .cc-activity-times span:nth-child(2n+2) {visibility:visible}
+    .cc-activity-times span:nth-child(2n+1) {visibility:hidden}
+    .cc-activity-times span:first-child {visibility:visible}
+}
+[data-observation-mode=INTERNET] #command-mode {color:#9ad9ff}
+
+@media(max-width:760px){.command-wordmark strong::after {content:" · " attr(data-mode);color:#aedff2;font-size:8px;letter-spacing:0}}
+
+.cc-scope .dense-targets .command-plane {filter:none}
+.cc-provider {font-weight:700;color:#9ad9ff}

@@ -10,15 +10,18 @@ async function setupPost(path,data,signal){
     return result;
 }
 
-export function wizard(existing){
+export function wizard(existing,{editing=false}={}){
     const dlg=el(document.body,"dialog",undefined,"setup-wizard");
     dlg.setAttribute("aria-label","Kreator IKAR1090");
     const cancellation=new AbortController();
-    dlg.addEventListener("cancel",event=>event.preventDefault());
+    if(!editing)dlg.addEventListener("cancel",event=>event.preventDefault());
     dlg.addEventListener("close",()=>{cancellation.abort();dlg.remove();},{once:true});
     const local=Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC";
-    const config={mode:"LOCAL",feed:"",name:"",site:existing.site_set?existing.site:{lat:"",lon:"",alt:""},
-        timezone:local,units:"metric",theme:"control",night_brightness:55};
+    const providers=existing.providers||[];
+    const config={mode:existing.mode||"LOCAL",feed:"",name:"",site:existing.site_set?existing.site:{lat:"",lon:"",alt:""},
+        timezone:local,units:"metric",theme:"control",night_brightness:55,provider:providers[0]?.id,radius:100};
+    const selectedProvider=()=>providers.find(p=>p.id===config.provider);
+    const siteData=()=>Object.fromEntries(Object.entries(config.site).map(([key,v])=>[key,Number(v)]));
     let step=0,token="",sample=null;
     const frame=el(dlg,"div",undefined,"setup-frame");
     const brand=el(frame,"header",undefined,"setup-brand");
@@ -39,46 +42,58 @@ export function wizard(existing){
         message.textContent=copy("busy");
         for(const b of dlg.querySelectorAll("button"))b.disabled=true;
         try{
-            const result=await setupPost("test",discover?{token,discover:true}:{token,feed:config.feed},cancellation.signal);
+            const result=await setupPost("test",discover?{token,discover:true}:{token,mode:config.mode,feed:config.feed,provider:config.provider,radius:config.radius,site:siteData()},cancellation.signal);
             if(!result){message.textContent="Odbiornika nie wykryto. Wpisz jego adres ręcznie.";return;}
-            config.feed=result.address;sample=result;render();
+            if(config.mode==="LOCAL")config.feed=result.address;
+            sample=result;render();
         }catch(error){if(!cancellation.signal.aborted)message.textContent=error.message;}
         finally{for(const b of dlg.querySelectorAll("button"))b.disabled=false;}
     }
     function render(){
         card.replaceChildren();instructions.replaceChildren();message.textContent="";
         progress.value=step+1;
-        el(card,"small","Krok "+(step+1)+" z "+stages.length+" · "+stages[step],"setup-step");
-        el(card,"h1",step===0?copy("welcome"):stages[step]);
+        const title=step===2&&config.mode==="INTERNET"?"Dostawca i obszar obserwacji":stages[step];
+        el(card,"small","Krok "+(step+1)+" z "+stages.length+" · "+title,"setup-step");
+        el(card,"h1",step===0?copy("welcome"):title);
         if(step===0){
-            el(card,"p","Połącz aplikację z odbiornikiem, podaj położenie anteny i uruchom radar.");
+            el(card,"p","Wybierz własny odbiornik lub obserwuj ruch z internetu.");
             const input=field("Klucz konfiguracji",{type:"password",value:token},v=>token=v);
             input.autocomplete="off";
             el(card,"small","Instalator podaje polecenie odczytu klucza na hoście.","muted");
         }else if(step===1){
-            const list=el(card,"ul",undefined,"setup-modes");
-            for(const [label,caption] of [["LOCAL","readsb, tar1090 lub dump1090"],["INTERNET",copy("planned")],["HYBRID",copy("planned")]]){
-                const row=el(list,"li");el(row,"strong",label);el(row,"small",caption);
-            }
+            select(card,"Tryb pracy",[["LOCAL","LOCAL · własny odbiornik"],["INTERNET","INTERNET · bez odbiornika"]],config.mode,value=>{
+                config.mode=value;sample=null;render();
+            });
+            el(card,"p","HYBRID · planowany w wersji 0.9.7","muted");
         }else if(step===2){
-            const address=field("Adres aircraft.json",{type:"url",value:config.feed},v=>{config.feed=v.trim();sample=null;});
-            address.placeholder="http://odbiornik.local/data/aircraft.json";
-            button(card,"Wykryj lokalny odbiornik",()=>probe(true));
+            if(config.mode==="LOCAL"){
+                const address=field("Adres aircraft.json",{type:"url",value:config.feed},v=>{config.feed=v.trim();sample=null;});
+                address.placeholder="http://odbiornik.local/data/aircraft.json";
+                button(card,"Wykryj lokalny odbiornik",()=>probe(true));
+            }else{
+                select(card,"Dostawca",providers.map(p=>[p.id,p.name]),config.provider,value=>{config.provider=value;sample=null;render();});
+                select(card,"Promień obserwacji",(selectedProvider()?.radii||[]).map(r=>[String(r),r+" km"]),String(config.radius),
+                    v=>{config.radius=Number(v);sample=null;});
+                for(const [key,label,min,max] of [["lat","Szerokość geograficzna",-90,90],["lon","Długość geograficzna",-180,180]])
+                    field(label,{value:config.site[key],min,max,step:"any"},v=>{config.site[key]=v;sample=null;});
+                const a=el(card,"a","Dane "+(selectedProvider()?.name||"")+" · ODbL 1.0");a.href=selectedProvider()?.license||"#";
+                el(card,"p","Punkt obserwacji jest używany w zapytaniu do dostawcy. Bez klucza dane odświeżają się co ok. 200 s.","muted");
+            }
         }else if(step===3){
-            el(card,"p",config.feed,"mono");
+            el(card,"p",config.mode==="LOCAL"?config.feed:selectedProvider()?.name+" · "+config.radius+" km","mono");
             button(card,"Przetestuj połączenie",()=>probe(false),"primary");
             if(sample){
-                el(card,"strong","Samoloty wykryte przez odbiornik · "+sample.count);
+                el(card,"strong","Samoloty w odpowiedzi · "+sample.count);
                 if(sample.sample.length){
                     const list=el(card,"ul");
                     for(const plane of sample.sample)el(list,"li",[plane.hex.toUpperCase(),plane.flight].filter(Boolean).join(" · "));
-                }else el(card,"p","Odbiornik działa. Aktualnie nie ma wykrytych samolotów.","muted");
+                }else el(card,"p","Połączenie działa. Aktualnie brak samolotów w odpowiedzi.","muted");
             }
         }else if(step===4){
             const name=field("Nazwa stacji",{type:"text",value:config.name},v=>config.name=v);
             name.maxLength=28;
             for(const [key,label,min,max] of [["lat","Szerokość geograficzna", -90,90],["lon","Długość geograficzna",-180,180],["alt","Wysokość anteny (m n.p.m.)",-500,9000]]){
-                field(label,{value:config.site[key],min,max,step:"any"},v=>config.site[key]=v);
+                if(config.mode==="LOCAL")field(label,{value:config.site[key],min,max,step:"any"},v=>config.site[key]=v);
             }
         }else if(step===5){
             field("Strefa czasowa IANA",{type:"text",value:config.timezone},v=>config.timezone=v.trim());
@@ -89,20 +104,30 @@ export function wizard(existing){
             field("Jasność nocna (%)",{type:"range",value:config.night_brightness,min:20,max:100,step:1},v=>config.night_brightness=Number(v));
         }else{
             el(card,"strong",config.name);
-            el(card,"p","LOCAL · "+config.feed,"mono");
-            el(card,"p",config.site.lat+"°, "+config.site.lon+"° · "+config.site.alt+" m n.p.m.");
+            el(card,"p",config.mode+" · "+(config.mode==="LOCAL"?config.feed:selectedProvider()?.name+" · "+config.radius+" km"),"mono");
+            el(card,"p",config.site.lat+"°, "+config.site.lon+"°"+(config.mode==="LOCAL"?" · "+config.site.alt+" m n.p.m.":""));
             el(card,"p",config.timezone+" · "+(config.units==="metric"?"Jednostki metryczne":"Jednostki lotnicze"));
         }
+        if(editing)button(instructions,"Anuluj",()=>dlg.close());
         if(step>0)button(instructions,copy("back"),()=>{step--;render();});
         const next=button(instructions,step===stages.length-1?copy("launch"):copy("next"),()=>card.requestSubmit(),"primary");
         next.disabled=step===3&&!sample;
         card.onsubmit=async event=>{
             event.preventDefault();
             if(step===3&&!sample)return;
-            if(step<stages.length-1){step++;render();return;}
+            if(step<stages.length-1){
+                if(step===1&&editing){
+                    next.disabled=true;
+                    try{
+                        const prior=await setupPost("export",{token,mode:config.mode},cancellation.signal);
+                        if(prior.ready)Object.assign(config,prior);
+                    }catch(error){message.textContent=error.message;next.disabled=false;return;}
+                }
+                step++;render();return;
+            }
             next.disabled=true;message.textContent="Zapisywanie konfiguracji…";
             try{
-                const site=Object.fromEntries(Object.entries(config.site).map(([key,v])=>[key,Number(v)]));
+                const site=siteData();
                 const saved=await setupPost("save",{token,config:{...config,site}},cancellation.signal);
                 set("stationName",saved.name);set("theme",saved.theme);set("nightBrightness",saved.night_brightness);
                 location.hash="radar";location.reload();
@@ -117,6 +142,9 @@ export function installationPanel(root,signal){
     let installed="";
     get("/api/version",signal).then(report=>{installed=report.version;version.textContent="Zainstalowano "+installed+" · "+report.mode;})
         .catch(()=>version.textContent="Nie udało się odczytać wersji.");
+    button(root,"Zmień tryb pracy lub źródło",async()=>{
+        try{wizard(await get("/api/setup",signal),{editing:true});}catch{}
+    });
     const status=el(root,"p",undefined,"muted");status.setAttribute("role","status");
     button(root,"Sprawdź wydania GitHub",async()=>{
         status.textContent="Sprawdzanie opublikowanych wydań…";

@@ -5,15 +5,27 @@ import os
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import operations
+from internet_sources import options, selection
 from receiver_sources import DISCOVERY, PLANNED, LocalSource, discover, feed_url
 
-VERSION = "0.9.5.2-beta"
+VERSION = "0.9.6-beta"
 THEMES = {"control","beskidy","night"}
 
 
 def init(db):
     db.execute("""CREATE TABLE IF NOT EXISTS station_config (
         id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)""")
+    db.execute("CREATE TABLE IF NOT EXISTS active_observation_source (id INTEGER PRIMARY KEY CHECK(id=1), mode TEXT NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS source_quota (provider TEXT PRIMARY KEY, due REAL NOT NULL)")
+
+
+def active_mode(db):
+    row = db.execute("SELECT mode FROM active_observation_source WHERE id=1").fetchone()
+    return row[0] if row and row[0]=="INTERNET" else "LOCAL"
+
+
+def set_mode(db,mode):
+    db.execute("INSERT OR REPLACE INTO active_observation_source VALUES (1,?)",(mode,))
 
 
 def read(db, legacy_feed=""):
@@ -30,7 +42,7 @@ def read(db, legacy_feed=""):
 
 
 def public(config):
-    return {key:value for key,value in config.items() if key!="feed"}
+    return {**{key:value for key,value in config.items() if key!="feed"}, "providers":options()}
 
 
 def authorized(token):
@@ -39,9 +51,14 @@ def authorized(token):
 
 
 def validate(value):
-    if value.get("mode")!="LOCAL":
-        raise ValueError("Dostępny jest tryb LOCAL")
-    address = feed_url(value.get("feed"))
+    mode = value.get("mode")
+    if mode == "LOCAL":
+        source = {"feed":feed_url(value.get("feed"))}
+    elif mode == "INTERNET":
+        provider, _, _, radius = selection(value)
+        source = {"provider":provider,"radius":radius}
+    else:
+        raise ValueError("Wybierz LOCAL lub INTERNET. HYBRID jest planowany.")
     name = value.get("name")
     if not isinstance(name,str) or not name.strip() or len(name.strip())>28:
         raise ValueError("Nazwa stacji musi mieć od 1 do 28 znaków")
@@ -56,7 +73,7 @@ def validate(value):
     units, theme, brightness = value.get("units"),value.get("theme"),value.get("night_brightness")
     if units not in ("metric","aviation") or theme not in THEMES or type(brightness) is not int or not 20<=brightness<=100:
         raise ValueError("Nieprawidłowe ustawienia wyglądu lub jednostek")
-    return {"mode":"LOCAL","feed":address,"name":name.strip(),"timezone":zone,
+    return {"mode":mode,**source,"name":name.strip(),"timezone":zone,
             "units":units,"theme":theme,"night_brightness":brightness,"site_set":True}
 
 

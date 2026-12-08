@@ -23,7 +23,7 @@ def trails(db, aircraft, now=None):
     return {hex_code:track[::-1] for hex_code,track in result.items() if track}
 
 
-def summary(db, timezone, receiver, now=None):
+def summary(db, timezone, receiver, now=None, mode="LOCAL"):
     now = time.time() if now is None else now
     day = datetime.fromtimestamp(now, timezone).date().isoformat()
     result = dict(db.execute("""SELECT count(*) detected, max(d.max_alt_ft) highest,
@@ -40,8 +40,20 @@ def summary(db, timezone, receiver, now=None):
     result["range"] = db.execute("SELECT max(km) FROM reception WHERE lat=? AND lon=?",
                                  (origin["lat"],origin["lon"])).fetchone()[0]
     peak = db.execute("SELECT hex,observed,distance_km FROM range_record ORDER BY distance_km DESC LIMIT 1").fetchone()
-    result["range_quality"] = (operations.range_evidence(db,peak)["quality"]
-                               if peak and result["range"] is not None and abs(peak["distance_km"]-result["range"])<.05 else "unknown")
+    result["recorded_range"] = result["range"]
+    verified = None
+    if mode=="LOCAL" and result["recorded_range"] is not None:
+        candidates=db.execute("""SELECT hex,observed,distance_km FROM range_record WHERE distance_km<=?
+            ORDER BY distance_km DESC LIMIT 64""",(result["recorded_range"]+.05,))
+        verified=next((row["distance_km"] for row in candidates
+                       if operations.range_evidence(db,row)["quality"]=="consistent"),None)
+        running=db.execute("SELECT km FROM verified_reception WHERE lat=? AND lon=?",
+                           (origin["lat"],origin["lon"])).fetchone()
+        if running:
+            verified=max(running[0],verified or 0)
+    result["range"] = verified
+    result["range_quality"] = "consistent" if verified is not None else "unknown"
+    result["recorded_range_quality"] = operations.range_evidence(db,peak)["quality"] if peak else "unknown"
     result["collection"] = {"airframes": db.execute("SELECT count(*) FROM collection_sessions").fetchone()[0],
                             **{row[0]:row[1] for row in db.execute(
                                 """SELECT kind,count(*) FROM collection_awards
@@ -60,7 +72,7 @@ def summary(db, timezone, receiver, now=None):
         received = observed.get(i, 0)
         if any(f & 2 for f in flags):
             quality = "offline"
-        elif not all(f == 1 for f in flags):
+        elif (mode=="LOCAL" and not all(f == 1 for f in flags)) or (mode=="INTERNET" and not any(f == 1 for f in flags)):
             quality = "missing"
         else:
             quality = "online"

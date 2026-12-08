@@ -90,6 +90,7 @@ export function airlineBadge(root,id){
         const img=el(badge,"img");img.alt="";img.width=24;img.height=24;img.loading="lazy";
         img.style.visibility="hidden";
         const ready=()=>{img.style.visibility="";emblem.remove();};
+        if(id.code==="DLH")img.classList.add("light-logo");
         if(bundled){
             img.loading="eager";img.onerror=()=>img.remove();img.onload=ready;img.classList.add("bundled-logo");
             img.src="/static/airline-"+bundled+".svg";

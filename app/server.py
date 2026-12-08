@@ -21,7 +21,8 @@ import visual_data
 import station_config
 import flight_routes
 from collections import OrderedDict
-from collector import connect, status
+from collector import connect, status, mode_scope
+from internet_sources import PROVIDERS
 from metadata import lookup, military_flag
 
 STATIC = Path(__file__).with_name("static")
@@ -62,6 +63,13 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def do_POST(self):
+        token=mode_scope.set(collector.station.get("mode","LOCAL"))
+        try:
+            self.write_route()
+        finally:
+            mode_scope.reset(token)
+
+    def write_route(self):
         actions = {"/api/site": operations.save_site, "/api/favorites": operations.save_favorite,
                    "/api/import": operations.import_frame, "/api/collector-rules": collection.save_rules}
         action = actions.get(self.path)
@@ -86,6 +94,8 @@ class Handler(BaseHTTPRequestHandler):
             if setup_action:
                 self.handle_setup(data)
                 return
+            if mode_scope.get()=="INTERNET" and self.path in ("/api/site","/api/import"):
+                raise ValueError("Użyj konfiguracji stacji INTERNET")
             with closing(connect()) as db, db:
                 db.execute("BEGIN IMMEDIATE")
                 result = action(db, data)
@@ -109,19 +119,26 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             if self.path=="/api/setup/test":
-                result=station_config.probe(data)
+                result=self.probe(data)
             elif self.path=="/api/setup/export":
-                with closing(connect()) as db:
-                    result=station_config.read(db,collector.FEED)
+                mode=data.get("mode",mode_scope.get())
+                if mode not in ("LOCAL","INTERNET"):
+                    raise ValueError("Nieznany tryb")
+                if mode=="INTERNET" and not Path(collector.database_path(mode)).exists():
+                    result={"mode":mode,"ready":False}
+                else:
+                    with closing(connect(mode)) as db:
+                        result=station_config.read(db,collector.FEED if mode=="LOCAL" else "")
             else:
                 config=data.get("config")
                 if not isinstance(config,dict):
                     raise ValueError("Nieprawidłowy format konfiguracji")
                 checked=station_config.validate(config)
-                station_config.probe({"feed":checked["feed"]})
-                with closing(connect()) as db, db:
-                    result=station_config.save(db,config)
-                collector.configure(result)
+                if checked["mode"]=="LOCAL":
+                    self.probe(checked)
+                else:
+                    self.probe({**checked,"site":config.get("site")})
+                result=collector.save_configuration(config)
                 result=station_config.public(result)
             self.send_json(result)
         except (ValueError,OSError) as error:
@@ -129,17 +146,30 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             SETUP_QUERY.release()
 
+    @staticmethod
+    def probe(data):
+        if data.get("mode") == "INTERNET":
+            result = collector.INTERNET.read(data)
+            return {"count":len(result["aircraft"]),"provider":data["provider"],
+                    "sample":[{"hex":p["hex"],"flight":str(p.get("flight") or "").strip()[:16]}
+                              for p in result["aircraft"][:8]]}
+        return station_config.probe(data)
+
     def do_HEAD(self):
         self.do_GET()
 
     def do_GET(self):
+        token=mode_scope.set(collector.station.get("mode","LOCAL"))
         try:
             self.route()
         except (ConnectionError, TimeoutError):
             return
+        finally:
+            mode_scope.reset(token)
 
     def route(self):
         global COMMAND_CACHE
+        mode=mode_scope.get() or "LOCAL"
         url = urlsplit(self.path)
         path = url.path
         filename = None
@@ -166,21 +196,22 @@ class Handler(BaseHTTPRequestHandler):
                 rows = [dict(row) for row in db.execute(
                     "SELECT * FROM daily WHERE day IN (SELECT DISTINCT day FROM daily ORDER BY day DESC LIMIT 90) ORDER BY day DESC, hex LIMIT 50000"
                 )]
-            self.send_bytes(json.dumps({"daily": rows, "limit": 50000}).encode(),
+            notice = {"source":"adsb.lol","license":PROVIDERS["adsb-lol"]["license"]} if mode=="INTERNET" else {}
+            self.send_bytes(json.dumps({"daily": rows, "limit": 50000, "mode":mode, **notice}).encode(),
                             "application/json", download="adsb-history.json")
             return
         if path=="/health":
-            result={**status, "mqtt": mqtt.state, "version":station_config.VERSION}
+            result={**status, "mqtt": mqtt.state, "version":station_config.VERSION, "mode":mode}
         elif path == "/api/setup":
             with closing(connect()) as db:
-                result = station_config.public(station_config.read(db,collector.FEED))
+                result = station_config.public(station_config.read(db,collector.FEED if mode=="LOCAL" else ""))
                 result["panorama"] = PANORAMA.is_file() and PANORAMA.stat().st_size <= 4*1024*1024
         elif path == "/api/version":
-            result = {"version":station_config.VERSION,"mode":"LOCAL","planned":station_config.PLANNED}
+            result = {"version":station_config.VERSION,"mode":mode,"planned":station_config.PLANNED}
         elif path=="/api/feed":
             result=collector.current_feed()
             if result is None:
-                self.send_json({"error":"Brak aktualnych danych odbiornika"}, 503)
+                self.send_json({"error":"Brak aktualnych danych "+("dostawcy" if mode=="INTERNET" else "odbiornika")}, 503)
                 return
         elif re.fullmatch(r"/aircraft-db/aircraft/[0-9a-f]{6}", path):
             result=lookup(path.rsplit("/", 1)[1])
@@ -218,10 +249,12 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/radar-summary":
             with COMMAND_QUERY:
                 now = time.time()
-                if COMMAND_CACHE[1] is None or now-COMMAND_CACHE[0]>=25:
+                cached = COMMAND_CACHE[1]
+                if (cached is None or now-COMMAND_CACHE[0]>=25 or cached.get("config") is not collector.station
+                        or (cached["receiver"]["last_success"] is None and status["last_success"] is not None)):
                     with closing(connect()) as db:
-                        COMMAND_CACHE = (now,command_summary.summary(db,collector.TZ,{**status,"mqtt":mqtt.state},now))
-                result = {**COMMAND_CACHE[1],"receiver":{**status,"mqtt":mqtt.state}}
+                        COMMAND_CACHE = (now,{**command_summary.summary(db,collector.TZ,{**status,"mqtt":mqtt.state},now,mode), "config":collector.station})
+                result = {**{k:v for k,v in COMMAND_CACHE[1].items() if k!="config"},"receiver":{**status,"mqtt":mqtt.state}}
         elif path == "/api/site":
             with closing(connect()) as db:
                 result = operations.site(db)
@@ -280,7 +313,7 @@ class Handler(BaseHTTPRequestHandler):
             if key[0] not in visual_data.PERIODS or key[1] not in ("density","tracks") or limits is None or key[2] not in ("all","civil","military","rescue","cargo","helicopter","other"):
                 self.send_json({"error":"Nieprawidłowy okres lub tryb"}, 400)
                 return
-            cache_key = (*key,*limits)
+            cache_key = (collector.database_path(mode_scope.get()),*key,*limits)
             if not MAP_QUERY.acquire(blocking=False):
                 self.send_json({"error":"Mapa jest już przeliczana"}, 503)
                 return
@@ -339,7 +372,7 @@ class Handler(BaseHTTPRequestHandler):
                         if days not in (1,7,30): raise ValueError()
                         result=intelligence.period_stats(db,now,collector.TZ,days)
                     elif path=="/api/station":
-                        result={**intelligence.diagnostics(collector.DB),**status,
+                        result={**intelligence.diagnostics(collector.database_path(mode)),**status,
                                 "mqtt":mqtt.state,"sqlite":"ok","retention_days":collector.RETENTION_DAYS,
                                 "max_db_mib":collector.MAX_DB_BYTES//1048576}
                         db.execute("SELECT 1 FROM daily LIMIT 1").fetchone()

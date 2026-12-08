@@ -15,6 +15,8 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - run: python3 -m unittest -v
         working-directory: app
       - run: sh app/test_strict_docker.sh

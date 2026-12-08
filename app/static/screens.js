@@ -7,7 +7,7 @@ export {spot,records} from "./visual-views.js";
 export {heatmap} from "./history-map.js";
 export {dashboard,replay,antenna} from "./intelligence-views.js";
 const time=new Intl.DateTimeFormat("pl-PL",{timeStyle:"medium"});
-const deploymentNote="Dane lokalne · tar1090";
+
 const callsign=p=>p.flight||p.callsign||p.hex.toUpperCase();
 const small=(root,text)=>el(root,"p",text,"muted");
 const fail=(root,text="Nie udało się odczytać danych.")=>el(root,"p",text,"error");
@@ -44,12 +44,16 @@ export function skyview(root,signal){
 }
 export async function diagnostics(root,signal){
     const [health,audio]=await Promise.all([get("/api/station",signal),get("/api/audio",signal)]);signal.throwIfAborted();
+    const internet=state.mode==="INTERNET";
     const grid=el(root,"div",undefined,"dashboard-split");
     const mb=v=>v==null?"Niedostępne":(v/1048576).toFixed(1)+" MiB";
     for(const [title,rows] of [
-        ["Odbiornik i kolektor",[["Stan",health.error||"Połączony"],["Z pozycją",health.positioned],["Wiadomości/s",health.message_rate??"Niedostępne"],["Zapis",date(health.last_success)]]],
+        [internet?"Dostawca i kolektor":"Odbiornik i kolektor",
+         [["Stan",health.error||"Połączony"],["Z pozycją",health.positioned],
+          ...(!internet?[["Wiadomości/s",health.message_rate??"Niedostępne"]]:[]),
+          [internet?"Ostatnia migawka":"Zapis",date(health.last_success)]]],
         ["Proces i SQLite",[["Baza",mb(health.db_bytes)],["SQLite",health.sqlite],["RSS",mb(health.rss_bytes)],["Czas procesora",health.cpu_seconds+" s"],["Czas pracy",Math.floor(health.uptime/60)+" min"]]],
-        ["Usługi",[["MQTT Discovery",health.mqtt],["MP3",audio.length+" / 9"],["Źródło",deploymentNote]]]
+        ["Usługi",[["MQTT Discovery",health.mqtt],["MP3",audio.length+" / 9"],["Źródło",internet?(state.provider?.name||"INTERNET")+" · ODbL 1.0":"LOCAL · własny odbiornik"]]]
     ]){
         const panel=section(grid,title);
         for(const [key,value] of rows){
@@ -58,13 +62,21 @@ export async function diagnostics(root,signal){
     }
     const panel=section(grid,"Kopie i eksport");
     link(panel,"Eksport historii (JSON)","/api/export");
-    small(panel,"Kopia aktywnej bazy: python maintenance.py /tmp/flight-center.sqlite · instrukcja w PR.");
+    small(panel,"Kopia aktywnej bazy: python maintenance.py "+(internet?"--internet ":"")+"/tmp/flight-center.sqlite");
+    if(!internet){
+        const report=await get("/api/radar-summary",signal).catch(()=>null);
+        if(report?.recorded_range_quality==="suspect"){
+            small(panel,"Podejrzany rekord zachowany w historii · "+report.recorded_range.toFixed(1)+" km");
+            link(panel,"Otwórz rekordy","#records","");
+        }
+    }
     const logs=section(root,"Zdarzenia od otwarcia aplikacji");logs.parentElement.style.marginTop="12px";
     if(state.alerts.length)table(logs,["Czas","Kategoria","Zdarzenie"],state.alerts.map(a=>[time.format(a.now),voices[a.key],a.label]));
     else small(logs,"Brak zarejestrowanych alertów.");
     const demoButtons=el(logs,"div",undefined,"controls");
     for(const key of ["military","rare","rescue","emergency","favorite"])button(demoButtons,"DEMO · "+voices[key],()=>demo(key));
     button(demoButtons,"DEMO · Przelot na radarze",()=>state.startDemo?.());
+    if(internet)return;
     const cpa=section(root,"Prognozowane zbliżenia · 15 minut");
     cpa.parentElement.style.marginTop="12px";
     const approaches=state.aircraft.map(p=>({p,result:approach(state.site,p)})).filter(item=>item.result)
@@ -76,10 +88,11 @@ export async function diagnostics(root,signal){
 }
 export function options(root,signal){
     const grid=el(root,"div",undefined,"settings-grid");
-    const receiver=section(grid,"Stacja odbiorcza");
+    const receiver=section(grid,state.mode==="INTERNET"?"Punkt obserwacji":"Stacja odbiorcza");
     const station=control(receiver,"Nazwa stacji",{type:"text",value:settings.stationName,action:v=>{set("stationName",v.trim()||"Stacja ADS-B");document.getElementById("command-station-name").textContent=settings.stationName;}});station.maxLength=28;
-    control(receiver,"Model odbiornika",{type:"text",value:settings.receiverLabel,action:v=>set("receiverLabel",v.trim()||"Odbiornik ADS-B")}).maxLength=28;
+    if(state.mode!=="INTERNET")control(receiver,"Model odbiornika",{type:"text",value:settings.receiverLabel,action:v=>set("receiverLabel",v.trim()||"Odbiornik ADS-B")}).maxLength=28;
     const coords=el(receiver,"form",undefined,"flow");
+    if(state.mode==="INTERNET"){coords.hidden=true;small(receiver,"Lokalizację, dostawcę i obszar zmienisz przez „Zmień tryb pracy lub źródło”.");}
     const lat=control(coords,"Szerokość geograficzna",{value:state.site.lat,min:-90,max:90,step:"any"});
     const lon=control(coords,"Długość geograficzna",{value:state.site.lon,min:-180,max:180,step:"any"});
     const alt=control(coords,"Wysokość odbiornika (m n.p.m.)",{value:state.site.alt,min:-500,max:9000,step:"any"});
@@ -96,6 +109,7 @@ export function options(root,signal){
     const style=section(grid,"Radar i wygląd");
     number(style,"Obrót radaru °","rotation",0,359);
     toggle(style,"Etykiety miejscowości","cities");
+    toggle(style,"Ślady samolotów","radarTrails");
     select(style,"Etykiety samolotów",[["auto","Automatyczne"],["all","Wszystkie, gdy jest miejsce"],["selected","Tylko wybrany"]],settings.radarLabels,v=>set("radarLabels",v));
     toggle(style,"Pokazuj UTC zamiast czasu stacji","clockUtc");
     toggle(style,"Automatycznie prezentuj samoloty na radarze","radarCycle");

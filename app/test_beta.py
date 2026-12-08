@@ -39,7 +39,6 @@ class BetaTests(unittest.TestCase):
         self.db = self.root / "history.sqlite"
         self.addCleanup(patch.stopall)
         patch.object(collector, "DB", str(self.db)).start()
-        patch.object(maintenance, "DB", str(self.db)).start()
         patch.dict(collector.status, collector.status.copy()).start()
         collector.init()
         with closing(collector.connect()) as db, db:

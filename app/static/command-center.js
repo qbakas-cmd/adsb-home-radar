@@ -80,7 +80,7 @@ function hourlyTraffic(root){
             const height=count?Math.max(3,47*count/max):quality==="online"?1:0;
             bar.setAttribute("height",height);bar.setAttribute("y",49-height);
             gap.setAttribute("class",quality==="offline"?"traffic-offline":quality==="missing"?"traffic-gap":"traffic-online");
-            const status=quality==="offline"?" · Przerwa w połączeniu z odbiornikiem":quality==="missing"?" · Brak pełnych danych":"";
+            const status=quality==="offline"?" · Przerwa w połączeniu ze źródłem":quality==="missing"?" · Brak pełnych danych":"";
             hit.setAttribute("aria-label",date.format(at*1000)+" · Samoloty z pozycją: "+(count||quality==="online"?count:"—")+status);
             el(times,"span",hour.format(at*1000));
         });
@@ -107,12 +107,14 @@ function telemetry(root,footer,signal){
         const heading=el(title,"h2",label);
         return {p,title,heading};
     }
-    const receiver=card(null,"Odbiornik","cc-receiver");
+    const internet=state.mode==="INTERNET";
+    const receiver=card(null,internet?"Dostawca danych":"Odbiornik","cc-receiver");
     const light=el(null,"i",undefined,"cc-light");receiver.title.prepend(light);
     const hardware=el(receiver.p,"div",undefined,"cc-device");
-    receiverGraphic(hardware);
+    if(internet)icon(hardware,"layers");else receiverGraphic(hardware);
     const deviceCopy=el(hardware,"div");
-    el(deviceCopy,"strong",settings.receiverLabel||"Odbiornik ADS-B");
+    if(internet)link(deviceCopy,state.provider?.name||"Dostawca",state.provider?.homepage||"#","cc-provider");
+    else el(deviceCopy,"strong",settings.receiverLabel||"Odbiornik ADS-B");
     const last=el(deviceCopy,"small","Oczekiwanie na dane");
     const traffic=card("plane","Ruch na żywo","cc-live");
     const large=icon(traffic.p,"plane","cc-tile-watermark");
@@ -122,7 +124,7 @@ function telemetry(root,footer,signal){
     const today=card("layers","Dzisiejsza aktywność","cc-today");
     const todayCount=el(today.p,"strong","—","cc-count is-amber");el(today.p,"small","wykrytych samolotów");
     const mini=bars(today.p,"cc-mini-bars","Ruch w ciągu ostatnich 24 godzin");
-    const reach=card("antenna","Zasięg stacji","cc-reach");
+    const reach=card(internet?"radar":"antenna",internet?"Promień obserwacji":"Zasięg stacji","cc-reach");
     const limit=el(reach.p,"strong","—","cc-count");
     const rangeQuality=el(reach.p,"small","","cc-range-quality");
     const aim=svg(reach.p,"svg",{class:"cc-range-decor",viewBox:"-42 -42 84 84","aria-hidden":"true"});
@@ -150,31 +152,33 @@ function telemetry(root,footer,signal){
             const payload=await get("/api/radar-summary",AbortSignal.any([signal,AbortSignal.timeout(6500)]));
             if(signal.aborted)return;
             known=true;
-            receiver.heading.textContent=payload.receiver.error?"Brak sygnału":"Odbiornik online";
+            receiver.heading.textContent=payload.receiver.error?(internet?"Dostawca niedostępny":"Brak sygnału"):(internet?"Dostawca online":"Odbiornik online");
+            receiver.heading.title=payload.receiver.error||"";
             light.classList.toggle("connected",!payload.receiver.error);
             last.textContent=payload.receiver.last_success
-                ?"Ostatni zapis · "+new Date(payload.receiver.last_success*1000).toLocaleTimeString("pl-PL",{timeStyle:"short",timeZone:payload.traffic_timezone})
+                ?(internet?"Pobrano · ":"Ostatni zapis · ")+new Date(payload.receiver.last_success*1000).toLocaleTimeString("pl-PL",{timeStyle:"short",timeZone:payload.traffic_timezone})
                 :"Oczekiwanie na zapis";
             todayCount.textContent=count(payload.detected);
             highest.textContent=value(payload.highest,.3048,"m");
             fastest.textContent=value(payload.fastest,1.852,"km/h");
             closest.textContent=km(payload.closest);
-            limit.textContent=km(payload.range);
-            rangeQuality.textContent=payload.range==null?"":({suspect:"Podejrzana pozycja",consistent:"Spójny ślad",unknown:"Bez weryfikacji"})[payload.range_quality]||"";
+            limit.textContent=internet?km(state.radius):km(payload.range);
+            rangeQuality.textContent=internet?"INTERNET · ODbL 1.0":payload.range==null?"":({suspect:"Podejrzana pozycja",consistent:"Spójny ślad",unknown:"Bez weryfikacji"})[payload.range_quality]||"";
             rangeQuality.dataset.quality=payload.range_quality||"";
+            if(!internet&&payload.recorded_range_quality==="suspect")rangeQuality.title="Podejrzany zapis: "+km(payload.recorded_range)+" · zobacz Rekordy";
             [payload.detected,payload.models,payload.airlines].forEach((v,i)=>dailyValues[i].textContent=count(v));
             [payload.collection.airframes,payload.collection.model||0,payload.collection.airline||0].forEach((v,i)=>totalValues[i].textContent=count(v));
             mini(payload.traffic_hours.map(row=>row.count));activityBars(payload.traffic_hours,payload.traffic_timezone);
         }catch{}
     }
     void read();
-    const timer=setInterval(read,30000);
+    const timer=setInterval(read,internet?10000:30000);
     signal.addEventListener("abort",()=>clearInterval(timer),{once:true});
     return qty=>{
         active.textContent=state.connected?count(qty):"—";
         if(state.connected!==undefined){
-            receiver.heading.textContent=state.connected?"Odbiornik online":"Brak sygnału";
-            light.classList.toggle("connected",Boolean(state.connected));
+            if(!internet)receiver.heading.textContent=state.connected?"Odbiornik online":"Brak sygnału";
+            if(!internet)light.classList.toggle("connected",Boolean(state.connected));
         }else if(!known)receiver.heading.textContent="Łączenie z odbiornikiem";
     };
 }
@@ -284,6 +288,7 @@ function selected(root,signal){
             }
             const org=el(identity,"div",undefined,"cc-aircraft-org");icon(org,"plane");
             airlineBadge(org,id);if(!id.operator)el(org,"span","Przewoźnik nieustalony","muted");
+            if(plane.observation_source==="internet")el(identity,"small","Pozycja · "+(state.provider?.name||"INTERNET"),"cc-position-source");
             if(!plane.demo)photo(identity,id,{lazy:false,large:true,signal:render});
             const modelRow=el(identity,"div",undefined,"cc-model");icon(modelRow,"plane");
             const labels=el(modelRow,"div");
@@ -373,8 +378,12 @@ export function radar(root,signal){
     const stage=el(main,"section",undefined,"cc-scope stage");
     const plot=chart(stage,"-277 -277 554 554","Radar z rzeczywistym podkładem geograficznym","cc-radar-svg");
     const controls=el(stage,"div",undefined,"cc-scope-controls");
-    select(controls,"Skala",[[20,"20 km"],[50,"50 km"],[100,"100 km"],[200,"200 km"],[400,"400 km"]],
-        settings.range,n=>{set("range",Number(n));draw();update();});
+    const internet=state.mode==="INTERNET";
+    let range=internet?state.radius:settings.range;
+    const scales=internet?[25,50,100,150,200,300,400].filter(km=>km<=state.radius):[20,50,100,200,400];
+    select(controls,"Skala",scales.map(km=>[km,km+" km"]),range,n=>{
+        range=Number(n);if(!internet)set("range",range);draw();update();
+    });
     let floatingEnabled=Boolean(settings.radarFloating);
     const compact=button(controls,"⌖",()=>{
         floatingEnabled=!floatingEnabled;set("radarFloating",floatingEnabled);compact.setAttribute("aria-pressed",floatingEnabled);update();
@@ -390,15 +399,15 @@ export function radar(root,signal){
     let drawing,cycleAt=0;
     const cycle=button(controls,"Auto",()=>{set("radarCycle",!settings.radarCycle);cycleAt=0;update();},"cc-subtle");
     cycle.setAttribute("aria-label","Automatyczna prezentacja samolotów");
-    const draw=()=>drawing=scope(plot,state.site,settings.range,settings.rotation,settings.cities);
+    const draw=()=>drawing=scope(plot,state.site,range,settings.rotation,settings.cities);
     function choose(hex){
         state.selected=hex;state.autoSelected="";state.autoNext=Date.now()+45000;cycleAt=Date.now()+20000;update();
     }
     function update(){
-        const live=state.aircraft.map(p=>({p,km:geometry(state.site,p).km})).filter(x=>x.km<=settings.range).sort((a,b)=>a.km-b.km);
+        const live=state.aircraft.map(p=>({p,km:geometry(state.site,p).km})).filter(x=>x.km<=range).sort((a,b)=>a.km-b.km);
         station(live.length);
         const shown=live.slice(0,200).map(({p})=>p);
-        if(state.demoPlane&&geometry(state.site,state.demoPlane).km<=settings.range)shown.push(state.demoPlane);
+        if(state.demoPlane&&geometry(state.site,state.demoPlane).km<=range)shown.push(state.demoPlane);
         demo.hidden=!state.demoPlane;
         if(!shown.some(p=>p.hex===state.selected)&&!live.some(({p})=>p.hex===state.selected))state.selected=state.kiosk?"":(shown[0]?.hex||"");
         cycle.setAttribute("aria-pressed",settings.radarCycle);
@@ -409,7 +418,7 @@ export function radar(root,signal){
         }
         const plane=shown.find(p=>p.hex===state.selected)||live.find(({p})=>p.hex===state.selected)?.p;
         const trails=state.demoPlane?new Map([...state.trails,[state.demoPlane.hex,state.demoTrail]]):state.trails;
-        targets(drawing,plane&&!shown.includes(plane)?[...shown.slice(0,199),plane]:shown,trails,state.selected,settings.rotation,settings.range,choose);
+        targets(drawing,plane&&!shown.includes(plane)?[...shown.slice(0,199),plane]:shown,trails,state.selected,settings.rotation,range,choose);
         identity(live.map(({p})=>p).concat(shown.filter(p=>p.demo)),plane,choose);
         stage.classList.toggle("cc-spotlight",Boolean(plane&&state.kiosk&&state.autoSelected===plane.hex));
         floating(floatingEnabled?plane:null);

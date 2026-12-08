@@ -37,7 +37,7 @@ for(const id of navigationOrder){
 let view=null,controller=null,polling=false;
 async function open(){
     let next=location.hash.slice(1);
-    if(!Object.hasOwn(routes,next))next="radar";
+    if(!Object.hasOwn(routes,next)||(state.mode==="INTERNET"&&next==="antenna"))next="radar";
     if(document.body.classList.contains("kiosk")&&next!=="radar")stopKiosk();
     const [label,subtitle]=paths[next];
     view=next;
@@ -63,7 +63,7 @@ async function open(){
 function status(healthy){
     state.connected=healthy;
     $("status-dot").classList.toggle("online",healthy);
-    $("status").textContent=healthy?"Odbiornik online":"Brak aktualnego sygnału";
+    $("status").textContent=state.mode==="INTERNET"?(healthy?"Dostawca online":"Brak aktualnych danych"):(healthy?"Odbiornik online":"Brak aktualnego sygnału");
 }
 function trails(aircraft){
     const present=new Set();
@@ -152,6 +152,9 @@ if(site.status==="fulfilled")state.site=site.value;
 if(installation.status==="fulfilled"){
     const config=installation.value;
     state.timezone=config.timezone;state.units=config.units||"metric";
+    state.mode=config.mode;state.provider=config.providers?.find(p=>p.id===config.provider);state.radius=config.radius;
+    document.documentElement.dataset.observationMode=config.mode;
+    if(config.mode==="INTERNET")nav.querySelector('[data-route="antenna"]')?.remove();
     document.documentElement.dataset.panorama=config.panorama?"custom":config.ready&&!config.name?"legacy":"neutral";
     stationDefault("stationName",config.name);stationDefault("theme",config.theme);
     stationDefault("nightBrightness",config.night_brightness);
@@ -159,8 +162,10 @@ if(installation.status==="fulfilled"){
     configuring=!config.ready;
     if(configuring)wizard(config);
 }
-$("command-station-alt").textContent=Number.isFinite(state.site.alt)?state.site.alt.toLocaleString("pl-PL")+" m n.p.m.":"Stacja ADS-B";
+$("command-station-alt").textContent=state.mode==="INTERNET"?"bez anteny":Number.isFinite(state.site.alt)?state.site.alt.toLocaleString("pl-PL")+" m n.p.m.":"Stacja ADS-B";
 $("command-station-name").textContent=settings.stationName||"Stacja ADS-B";
+$("command-mode").textContent=state.mode||"LOCAL";
+document.querySelector(".command-wordmark strong").dataset.mode=state.mode||"LOCAL";
 $("fullscreen").addEventListener("click",()=>document.querySelector(".command-preferences").open=false);
 $("kiosk").addEventListener("click",()=>document.querySelector(".command-preferences").open=false);
 if(favorites.status==="fulfilled")state.favorites=new Set(favorites.value);

@@ -26,7 +26,10 @@ fi
 grep -q 'Port 18178 jest zajęty' "$stage/occupied"
 test ! -e "$FLIGHT_CENTER_HOME"
 
-sh ./install.sh install
+previous=981ca2b3f9b9eecde15027ec323b95c01b7cce31
+mkdir "$stage/previous"
+git archive "$previous" app | tar -xf - -C "$stage/previous"
+sh "$stage/previous/app/install.sh" install
 export SETUP_TOKEN=$(sed -n 's/^RADAR_SETUP_TOKEN=//p' "$FLIGHT_CENTER_HOME/.env")
 python3 - <<'PY'
 import json, os, time
@@ -61,11 +64,8 @@ else:
 assert api("/api/live")[0]["observation_source"]=="local"
 assert api("/api/screensaver")["detected"]==1
 PY
-# Recreate the exact deployed 0.9.5.1 base, with local settings outside it.
-sed -e '/^    labels:$/,+1d' -e '$s/$/\r/' compose.yaml > "$FLIGHT_CENTER_HOME/compose.yaml"
-rm "$FLIGHT_CENTER_HOME/.compose-managed.sha256"
-cp "$FLIGHT_CENTER_HOME/compose.yaml" "$stage/compose-0951.yaml"
-test "$(sha256sum < "$FLIGHT_CENTER_HOME/compose.yaml" | cut -d ' ' -f1)" = 603fddf2d18c8bb6769916467d2f3852da91f7d388b9c7d6364cd3b6a5fac80a
+cp "$FLIGHT_CENTER_HOME/compose.yaml" "$stage/compose-previous.yaml"
+cmp "$stage/previous/app/compose.yaml" "$stage/compose-previous.yaml"
 cat > "$FLIGHT_CENTER_HOME/compose.override.yaml" <<'YAML'
 services:
   radar-history:
@@ -74,12 +74,14 @@ services:
 YAML
 sha256sum "$FLIGHT_CENTER_HOME/.env" "$FLIGHT_CENTER_HOME/compose.override.yaml" > "$stage/local.sha"
 sh ./install.sh update
-grep -q 'org.opencontainers.image.title: IKAR1090' "$FLIGHT_CENTER_HOME/compose.yaml"
+grep -q 'RADAR_ADSB_LOL_KEY:' "$FLIGHT_CENTER_HOME/compose.yaml"
+curl -fsS http://127.0.0.1:18179/health | python3 -c 'import json,sys; assert json.load(sys.stdin)["version"]=="0.9.6-beta"'
 sha256sum -c "$stage/local.sha"
 copy=$(find "$FLIGHT_CENTER_HOME/backups" -name rollback-image -print -quit)
 test -n "$copy"
 sh ./install.sh rollback "$(dirname "$copy")"
-cmp "$stage/compose-0951.yaml" "$FLIGHT_CENTER_HOME/compose.yaml"
+cmp "$stage/compose-previous.yaml" "$FLIGHT_CENTER_HOME/compose.yaml"
+curl -fsS http://127.0.0.1:18179/health | python3 -c 'import json,sys; assert json.load(sys.stdin)["version"]=="0.9.5.2-beta"'
 sha256sum -c "$stage/local.sha"
 curl -fsS http://127.0.0.1:18179/api/setup | python3 -c 'import json,sys; assert json.load(sys.stdin)["ready"]'
 sh ./install.sh uninstall

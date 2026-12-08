@@ -69,6 +69,23 @@ backup() {
     docker cp "$container:$remote" "$BACKUP/history.sqlite"
     docker exec "$container" rm -- "$remote"
     test -s "$BACKUP/history.sqlite"
+    if docker exec "$container" python -c 'from pathlib import Path; from collector import DB; p=Path(DB); raise SystemExit(not p.with_name(p.stem+"-internet.sqlite").is_file())'; then
+        internet_remote="/tmp/$(basename "$BACKUP")-internet.sqlite"
+        docker exec "$container" python -c '
+from contextlib import closing
+from pathlib import Path
+import sqlite3,sys
+from collector import DB
+p=Path(DB)
+source=p.with_name(p.stem+"-internet.sqlite").resolve().as_uri()+"?mode=ro"
+with closing(sqlite3.connect(source,uri=True)) as src, closing(sqlite3.connect(sys.argv[1])) as dst:
+    src.backup(dst,pages=128)
+    assert dst.execute("PRAGMA quick_check").fetchone()[0]=="ok"
+' "$internet_remote"
+        docker cp "$container:$internet_remote" "$BACKUP/history-internet.sqlite"
+        docker exec "$container" rm -- "$internet_remote"
+        (cd "$BACKUP" && sha256sum history-internet.sqlite > history-internet.sqlite.sha256 && sha256sum -c history-internet.sqlite.sha256)
+    fi
     (cd "$BACKUP" && sha256sum history.sqlite > history.sqlite.sha256 && sha256sum -c history.sqlite.sha256)
     PREVIOUS="adsb-flight-center:$(basename "$BACKUP")"
     docker image tag "$(docker inspect -f '{{.Image}}' "$container")" "$PREVIOUS"
