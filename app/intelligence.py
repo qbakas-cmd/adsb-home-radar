@@ -77,7 +77,7 @@ def traffic(db, end, now):
 
 def export(rows, code, fmt):
     if fmt=="gpx":
-        tree=ET.Element("gpx",version="1.1",creator="ADS-B Flight Center",xmlns="http://www.topografix.com/GPX/1/1")
+        tree=ET.Element("gpx",version="1.1",creator="IKAR1090",xmlns="http://www.topografix.com/GPX/1/1")
         track=ET.SubElement(tree,"trk")
         ET.SubElement(track,"name").text=code
         segment=ET.SubElement(track,"trkseg")

@@ -39,6 +39,8 @@ def init():
         PRIMARY KEY(day,hex))""")
         db.execute("""CREATE TABLE IF NOT EXISTS positions (bucket INTEGER, hex TEXT, lat REAL, lon REAL, alt_ft REAL, speed_kt REAL, PRIMARY KEY(bucket,hex)) WITHOUT ROWID""")
         db.execute("CREATE INDEX IF NOT EXISTS positions_hex ON positions(hex,bucket)")
+        db.execute("""CREATE TABLE IF NOT EXISTS receiver_minutes (
+            minute INTEGER PRIMARY KEY, flags INTEGER NOT NULL)""")
         operations.init(db)
         visual_data.init(db)
         collection.init(db)
@@ -109,6 +111,7 @@ def ingest(data, now, trim=False):
         reusable = db.execute("PRAGMA freelist_count").fetchone()[0]
         page_size = db.execute("PRAGMA page_size").fetchone()[0]
         paused = (allocated - reusable) * page_size >= MAX_DB_BYTES
+        reception_minute(db, now, 4 if paused else 1)
         if not paused:
             db.executemany("INSERT OR IGNORE INTO positions VALUES(?,?,?,?,?,?)", positions)
         visual_data.annotate(db, snapshot)
@@ -161,6 +164,14 @@ def enrich_catalog():
             time.sleep(10)
 
 
+def reception_minute(db, now, flag):
+    db.execute("""INSERT INTO receiver_minutes VALUES (?,?)
+        ON CONFLICT(minute) DO UPDATE SET flags=flags|excluded.flags WHERE flags&excluded.flags=0""",
+        (int(now)//60, flag))
+    if int(now)//60 % 60 == 0:
+        db.execute("DELETE FROM receiver_minutes WHERE minute<?", (int(now)//60-2880,))
+
+
 def collect():
     last_trim = 0
     while True:
@@ -170,7 +181,15 @@ def collect():
                 status.update(error="Skonfiguruj źródło LOCAL")
                 time.sleep(2)
                 continue
-            payload=LocalSource(config["feed"]).read()
+            try:
+                payload=LocalSource(config["feed"]).read()
+            except (ValueError, OSError):
+                try:
+                    with closing(connect()) as db, db:
+                        reception_minute(db, time.time(), 2)
+                except sqlite3.Error:
+                    pass
+                raise
             if config is not station:
                 continue
             now=time.time()

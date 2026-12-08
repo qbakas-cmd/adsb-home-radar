@@ -3,6 +3,8 @@ services:
     image: ${RADAR_IMAGE:-adsb-flight-center:local}
     build: .
     restart: unless-stopped
+    labels:
+      org.opencontainers.image.title: IKAR1090
     environment:
       RADAR_FEED: ${RADAR_FEED:-}
       RADAR_DISCOVERY_URLS: ${RADAR_DISCOVERY_URLS:-}

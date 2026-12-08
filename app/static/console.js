@@ -28,7 +28,7 @@ const nav=$("navigation");
 const navigationOrder=["radar","dashboard","spot","replay","heatmap","antenna","sky","records","ranking","profile","health","settings"];
 for(const id of navigationOrder){
     const [label,,path]=paths[id];
-    const a=el(nav,"a");a.href="#"+id;a.dataset.route=id;a.title=label;
+    const a=el(nav,"a");a.href="#"+id;a.dataset.route=id;a.title=label;a.setAttribute("aria-label",label);
     const icon=svg(a,"svg",{class:"icon",viewBox:"0 0 24 24","aria-hidden":true});
     svg(icon,"path",{d:path,stroke:"currentColor",fill:"none","stroke-width":1.55,
         "stroke-linecap":"round","stroke-linejoin":"round"});

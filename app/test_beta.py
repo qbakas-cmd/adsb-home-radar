@@ -230,6 +230,7 @@ class BetaTests(unittest.TestCase):
         self.assertEqual(command["models"], 2)
         self.assertEqual(command["collection"]["airframes"], 2)
         self.assertEqual(len(command["traffic"]), 48)
+        self.assertEqual(len(command["traffic_hours"]), 24)
         self.assertEqual(max(command["traffic"]), 2)
         initial = get("/api/radar-trails")
         self.assertEqual(len(initial["a0b1c2"]), 2)

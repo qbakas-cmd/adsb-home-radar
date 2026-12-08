@@ -1,4 +1,4 @@
-# ADS-B Flight Center 0.9.5 · Community Installer
+# IKAR1090 0.9.5.2 · Community Installer
 
 ## Instalacja
 
@@ -134,3 +134,16 @@ i uruchom tylko `radar-history` z tym samym wolumenem.
   powodować odrzucanie nieaktualnych danych.
 - Słownik `static/setup-copy.js` definiuje klucze PL/EN pierwszej części
   kreatora. Obecny interfejs uruchamia się po polsku.
+
+### Zarządzany Compose od wersji 0.9.5.2
+
+Polecenie update wykonuje kopię SQLite, poprzedniego obrazu i plików
+konfiguracji. Aktualizuje oryginalny szablon 0.9.5.1 albo szablon zgodny
+z odciskiem zapisanym podczas instalacji lub poprzedniej aktualizacji.
+Pliki .env i compose.override.yaml pozostają na miejscu. Port i wolumen
+są nadal określane przez ten sam projekt i istniejące ustawienia.
+Bezpośrednio edytowany compose.yaml zostaje zachowany. Aby zacząć
+korzystać z nowego szablonu w takiej instalacji, porównaj go z własną
+konfiguracją i przenieś lokalne zmiany do pliku override albo .env.
+Rollback przywraca poprzedni obraz oraz zachowany szablon zarządzany.
+

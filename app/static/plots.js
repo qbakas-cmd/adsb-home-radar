@@ -1,4 +1,4 @@
-import {settings} from "./ui.js";
+import {state,settings} from "./ui.js";
 import {radarGeography} from "./command-map.js";
 const NS = "http://www.w3.org/2000/svg";
 export const rad = Math.PI / 180;
@@ -55,7 +55,7 @@ export function color(plane) {
     if (/^(FDX|UPS|CLX|GTI|BCS|BOX|ABW)/.test(plane.flight||"")) return "#80b5ff";
     if (/^(EC|H[0-9]|R22|R44|R66|B06|B47|S76|S92|AW|A109|A139)/.test(plane.t||"")) return "#a0dda6";
     if (plane.alt_baro==="ground" || (altitude(plane)??900)>-1000 && (altitude(plane)??900)<650) return "var(--warning)";
-    return "var(--accent)";
+    return "#ffce68";
 }
 function polar(bearing,r) {return [r*Math.sin(bearing*rad),-r*Math.cos(bearing*rad)];}
 
@@ -114,7 +114,7 @@ export function scope(root, site, range, rotate, labels) {
     svg(root,"circle",{r:15,fill:"none",stroke:"#27ffed","stroke-width":.6,opacity:.24});
     svg(root,"circle",{r:8,fill:"#063b44",stroke:"#1bffea","stroke-width":1.15});
     svg(root,"circle",{r:3.6,fill:"#4dfff0"});
-    return {position, layer:svg(root,"g")};
+    return {position, layer:svg(root,"g"), labelSlots:new Map(), textWidths:new Map()};
 }
 
 function traceD(points){
@@ -130,7 +130,7 @@ function traceD(points){
 export function targets(scope, aircraft, trails, active, rotation, range, select) {
     const {layer,position}=scope;
     layer.replaceChildren();
-    const occupied=[];
+    const entries=[];
     for(const plane of aircraft){
         const [x,y,km]=position(plane);
         if(km>range)continue;
@@ -146,17 +146,59 @@ export function targets(scope, aircraft, trails, active, rotation, range, select
             "aria-label":plane.flight||plane.hex,style:"cursor:pointer"});
         svg(marker,"circle",{r:selected?15:10.5,fill:selected?"#04222d":"transparent",stroke:selected?"#ffcd68":"transparent","stroke-width":selected?1.35:0});
         svg(marker,"path",{d:planePath,transform:"rotate("+((Number(plane.track)||0)-rotation)+") scale(.88)",fill:tint,class:"command-plane"});
-        const label=plane.flight||plane.hex.toUpperCase();
-        const align=x>174?"end":"start",lx=x+(align==="end"?-15:15), width=Math.max(47,label.length*7+6);
-        const ly=[y-7,y+16,y-27].find(q=>selected||!occupied.some(([a,b])=>Math.abs(a-lx)<width&&Math.abs(b-q)<22));
-        if(ly!==undefined){
-            occupied.push([lx,ly]);
-            const attrs={x:lx,"text-anchor":align,stroke:"#021219","stroke-width":2.7,"paint-order":"stroke","pointer-events":"none"};
-            svg(layer,"text",{...attrs,y:ly,fill:selected?"#ffd171":tint,"font-size":12,"font-weight":750},label);
-            svg(layer,"text",{...attrs,y:ly+12,fill:"#edfaff","font-size":10},km.toFixed(1)+" km");
-        }
+        entries.push({plane,x,y,km,tint,selected});
         marker.onclick=()=>select(plane.hex);
         marker.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();select(plane.hex);}};
+    }
+    placeLabels(scope,entries);
+}
+
+function placeLabels({layer,labelSlots,textWidths},entries){
+    if(textWidths.size>512)textWidths.clear();
+    const priority=({plane,selected})=>selected?4:
+        ["7500","7600","7700"].includes(String(plane.squawk))?3:
+        state.favorites.has(plane.hex)?2:plane.military||(Number(plane.dbFlags)&1)?1:0;
+    const visible=new Set(entries.map(({plane})=>plane.hex));
+    for(const code of labelSlots.keys())if(!visible.has(code))labelSlots.delete(code);
+    const ordered=entries.filter(entry=>settings.radarLabels!=="selected"||entry.selected)
+        .sort((a,b)=>priority(b)-priority(a)||Number(labelSlots.has(b.plane.hex))-Number(labelSlots.has(a.plane.hex))||a.plane.hex.localeCompare(b.plane.hex));
+    const auto=settings.radarLabels!=="all", max=auto?36:ordered.length;
+    const occupied=entries.map(({x,y,selected})=>[x-(selected?16:11),y-(selected?16:11),x+(selected?16:11),y+(selected?16:11)]);
+    const overlaps=(a,b)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];
+    let placed=0;
+    for(const entry of ordered){
+        if(placed>=max)break;
+        const {plane,x,y,km,tint,selected}=entry;
+        const label=plane.flight||plane.hex.toUpperCase(),distance=km.toFixed(1)+" km";
+        const group=svg(layer,"g",{"pointer-events":"none","data-plane-label":plane.hex,visibility:"hidden"});
+        const title=svg(group,"text",{fill:selected?"#ffd171":tint,"font-size":12,"font-weight":750},label);
+        const detail=svg(group,"text",{fill:"#edfaff","font-size":10},distance);
+        function width(node,key){
+            if(!textWidths.has(key))textWidths.set(key,node.getComputedTextLength());
+            return textWidths.get(key);
+        }
+        const w=Math.ceil(Math.max(width(title,"t:"+label),width(detail,"d:"+distance)))+8,h=29;
+        const gap=selected?20:14;
+        const sites=[[gap,-h/2],[-gap-w,-h/2],[gap,-h-gap],[-gap-w,-h-gap],[gap,gap],[-gap-w,gap],[-w/2,-h-gap],[-w/2,gap],[gap+22,-h/2],[-gap-w-22,-h/2]];
+        const previous=labelSlots.get(plane.hex);
+        const order=[...(previous===undefined?[]:[previous]),...sites.keys()];
+        const index=order.find(i=>{
+            const [dx,dy]=sites[i],b=[x+dx,y+dy,x+dx+w,y+dy+h];
+            return b[0]>=-268&&b[1]>=-264&&b[2]<=268&&b[3]<=264&&!occupied.some(other=>overlaps(b,other));
+        });
+        if(index===undefined){group.remove();continue;}
+        labelSlots.set(plane.hex,index);
+        const [dx,dy]=sites[index],lx=x+dx,ly=y+dy;
+        occupied.push([lx-2,ly-2,lx+w+2,ly+h+2]);
+        if(index>=2){
+            const line=svg(group,"line",{x1:x,y1:y,x2:Math.min(lx+w,Math.max(lx,x)),y2:Math.min(ly+h,Math.max(ly,y)),stroke:tint,"stroke-width":.6,opacity:.65});
+            group.prepend(line);
+        }
+        const background=svg(group,"rect",{x:lx,y:ly,width:w,height:h,rx:4,fill:"#03121b",opacity:.88});
+        group.insertBefore(background,title);
+        for(const [text,baseline] of [[title,ly+12],[detail,ly+24]]){text.setAttribute("x",lx+4);text.setAttribute("y",baseline);}
+        group.removeAttribute("visibility");
+        placed++;
     }
 }
 

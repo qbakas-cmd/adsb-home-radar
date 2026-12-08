@@ -1,0 +1,57 @@
+@media(min-width:761px){
+    body:not(.kiosk) .shell,body.app-fullscreen:not(.kiosk) .shell {grid-template-columns:58px minmax(0,1fr)}
+    body:not(.kiosk) #main-rail {width:58px;z-index:10;transition:width .2s ease,box-shadow .2s ease}
+    body.rail-expanded #main-rail,body:not(.kiosk) #main-rail:focus-within {width:206px;box-shadow:12px 0 34px #000b}
+    body:not(.kiosk) #main-rail nav a {justify-content:flex-start;padding-inline:15px 8px;gap:14px;white-space:nowrap}
+    #main-rail nav a .icon {flex:0 0 25px;width:25px;height:25px}
+    body:not(.kiosk) #main-rail nav a span,body:not(.kiosk) #main-rail .rail-foot {display:block;opacity:0;transition:opacity .15s ease;white-space:nowrap}
+    body.rail-expanded #main-rail nav a span,body.rail-expanded #main-rail .rail-foot,body:not(.kiosk) #main-rail:focus-within nav a span,body:not(.kiosk) #main-rail:focus-within .rail-foot {opacity:1}
+    #main-rail nav {overflow-x:hidden}
+    body:not(.kiosk) .cc-aircraft-content .airframe-photo {min-height:0;max-height:clamp(54px,calc(31dvh - 146px),183px)}
+    body:not(.kiosk) .cc-aircraft {margin-top:0;max-height:100%}
+}
+@media(min-width:761px) and (hover:hover) and (pointer:fine){
+    body:not(.kiosk) #main-rail:hover {width:206px;box-shadow:12px 0 34px #000b}
+    body:not(.kiosk) #main-rail:hover nav a span,body:not(.kiosk) #main-rail:hover .rail-foot {opacity:1}
+}
+@media(min-width:761px) and (hover:none){
+    body:not(.kiosk) .command-mast #nav-toggle {display:inline-flex}
+}
+@media(prefers-reduced-motion:reduce){
+    #main-rail,#main-rail nav a span {transition:none!important}
+}
+.cc-activity-wrap {position:relative;min-width:0}
+.cc-activity-times {display:flex;justify-content:space-between;font:9px ui-monospace,monospace;color:#add2dd;margin-top:1px}
+.cc-activity-bars .traffic-gap {fill:#e2a04b22}
+.cc-activity-bars .traffic-offline {fill:#e4686640}
+.cc-activity-bars .traffic-hit {fill:transparent;outline:none}
+.cc-activity-bars .traffic-hit:focus-visible {stroke:#ffcf6d;stroke-width:1}
+.cc-traffic-tooltip {position:absolute;z-index:4;bottom:100%;right:0;background:#071e2b;color:#f0f9fc;padding:6px;border:1px solid #388395;border-radius:4px;font-size:11px;white-space:nowrap;pointer-events:none}
+.airline-badge img.bundled-logo {object-fit:contain;background:#e8f4fa;border-radius:4px;padding:3px}
+.cc-aircraft-org .airline-badge img.bundled-logo {width:clamp(35px,4vw,70px);height:clamp(19px,2.4vw,37px)}
+.cc-activity-wrap {display:grid;grid-template-rows:minmax(0,1fr) auto}
+.cc-footer:has(.cc-traffic-tooltip:not([hidden])) {overflow:visible}
+.cc-range-quality {display:block;color:#a6c4ce}
+.cc-range-quality[data-quality="suspect"] {color:#ffd078}
+body.app-fullscreen:not(.rail-expanded) #main-rail:is(:focus-within,:hover) nav a span {display:block}
+@media(max-width:760px){
+    body:not(.kiosk) .command-mast #nav-toggle {display:inline-flex}
+    body:not(.kiosk) #main-rail {display:none}
+    body.rail-expanded:not(.kiosk) #main-rail {display:flex;position:fixed;top:var(--mast);left:0;z-index:10;width:min(210px,80vw);height:auto;max-height:calc(100dvh - var(--mast));background:var(--rail);box-shadow:12px 0 34px #000b;padding:8px 0}
+    body.rail-expanded:not(.kiosk) #main-rail nav {display:grid;overflow:auto}
+    body.rail-expanded:not(.kiosk) #main-rail nav a {justify-content:flex-start;padding:7px 14px;min-height:32px;font-size:13px}
+}
+.cc-activity-times {display:grid;grid-template-columns:repeat(24,minmax(0,1fr));height:23px}
+.cc-activity-times span {justify-self:center;align-self:start;transform:translateY(7px) rotate(-60deg);white-space:nowrap;font-size:8px;font-variant-numeric:tabular-nums}
+@media(max-width:1050px){
+    .cc-activity-times {height:12px}
+    .cc-activity-times span {visibility:hidden;transform:none}
+    .cc-activity-times span:nth-child(4n+1),.cc-activity-times span:last-child {visibility:visible}
+}
+.cc-activity-wrap {--hour-axis:23px}
+.cc-activity-times {height:var(--hour-axis)}
+.cc-activity-bars .traffic-online {fill:transparent}
+.cc-activity-hits {position:absolute;inset:0 0 var(--hour-axis);display:grid;grid-template-columns:repeat(24,minmax(0,1fr))}
+.cc-activity-hits button {min-width:0;min-height:0;border:0;border-radius:0;padding:0;background:transparent;box-shadow:none}
+.cc-activity-hits button:hover,.cc-activity-hits button:focus-visible {background:#d6fbff18;outline:1px solid #ffd078;outline-offset:-1px}
+@media(max-width:1050px){.cc-activity-wrap {--hour-axis:12px}}

@@ -39,7 +39,7 @@ def api(path, payload=None):
                          headers={"Content-Type":"application/json"}),timeout=10) as response:
         return json.load(response)
 
-assert api("/health")["version"]=="0.9.5.1-beta"
+assert api("/health")["version"]=="0.9.5.2-beta"
 assert not api("/api/setup")["ready"]
 token=os.environ["SETUP_TOKEN"]
 try:
@@ -61,10 +61,26 @@ else:
 assert api("/api/live")[0]["observation_source"]=="local"
 assert api("/api/screensaver")["detected"]==1
 PY
+# Recreate the exact deployed 0.9.5.1 base, with local settings outside it.
+sed '/^    labels:$/,+1d' compose.yaml > "$FLIGHT_CENTER_HOME/compose.yaml"
+rm "$FLIGHT_CENTER_HOME/.compose-managed.sha256"
+cp "$FLIGHT_CENTER_HOME/compose.yaml" "$stage/compose-0951.yaml"
+test "$(sha256sum < "$FLIGHT_CENTER_HOME/compose.yaml" | cut -d ' ' -f1)" = 603fddf2d18c8bb6769916467d2f3852da91f7d388b9c7d6364cd3b6a5fac80a
+cat > "$FLIGHT_CENTER_HOME/compose.override.yaml" <<'YAML'
+services:
+  radar-history:
+    environment:
+      IKAR_CI_LOCAL: preserved
+YAML
+sha256sum "$FLIGHT_CENTER_HOME/.env" "$FLIGHT_CENTER_HOME/compose.override.yaml" > "$stage/local.sha"
 sh ./install.sh update
+grep -q 'org.opencontainers.image.title: IKAR1090' "$FLIGHT_CENTER_HOME/compose.yaml"
+sha256sum -c "$stage/local.sha"
 copy=$(find "$FLIGHT_CENTER_HOME/backups" -name rollback-image -print -quit)
 test -n "$copy"
 sh ./install.sh rollback "$(dirname "$copy")"
+cmp "$stage/compose-0951.yaml" "$FLIGHT_CENTER_HOME/compose.yaml"
+sha256sum -c "$stage/local.sha"
 curl -fsS http://127.0.0.1:18179/api/setup | python3 -c 'import json,sys; assert json.load(sys.stdin)["ready"]'
 sh ./install.sh uninstall
 docker volume inspect "${FLIGHT_CENTER_PROJECT}_radar-history" >/dev/null

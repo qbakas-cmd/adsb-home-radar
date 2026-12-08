@@ -1,6 +1,7 @@
 {
-  "name": "ADS-B Flight Center",
-  "short_name": "Flight Center",
+  "name": "IKAR1090",
+  "description": "Domowa stacja obserwacji lotniczej",
+  "short_name": "IKAR1090",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

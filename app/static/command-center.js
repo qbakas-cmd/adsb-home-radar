@@ -41,12 +41,48 @@ function bars(root,css,label){
     const drawing=chart(root,"0 0 240 50",label,css);
     drawing.setAttribute("preserveAspectRatio","none");
     const bars=[];
-    for(let i=0;i<48;i++)bars.push(svg(drawing,"rect",{x:i*5,y:49,width:3,height:0,rx:.5}));
+    for(let i=0;i<24;i++)bars.push(svg(drawing,"rect",{x:i*10,y:49,width:6,height:0,rx:.5}));
     return values=>{
         const largest=Math.max(1,...values);
         bars.forEach((rect,i)=>{
             const height=values[i]?5+43*values[i]/largest:0;
             rect.setAttribute("y",49-height);rect.setAttribute("height",height);
+        });
+    };
+}
+
+function hourlyTraffic(root){
+    const wrapper=el(root,"div",undefined,"cc-activity-wrap");
+    const drawing=chart(wrapper,"0 0 240 50","Samoloty z pozycją w ostatnich 24 godzinach","cc-activity-bars");
+    drawing.setAttribute("preserveAspectRatio","none");
+    drawing.setAttribute("aria-hidden","true");
+    const interactions=el(wrapper,"div",undefined,"cc-activity-hits");
+    const times=el(wrapper,"div",undefined,"cc-activity-times");
+    const tooltip=el(wrapper,"div",undefined,"cc-traffic-tooltip");tooltip.hidden=true;
+    const columns=Array.from({length:24},(_,i)=>{
+        const gap=svg(drawing,"rect",{x:i*10,y:1,width:10,height:48});
+        const bar=svg(drawing,"rect",{x:i*10+2,y:49,width:6,height:0,rx:1});
+        const hit=el(interactions,"button",undefined,"traffic-hit");hit.type="button";
+        const show=()=>{tooltip.textContent=hit.getAttribute("aria-label");tooltip.hidden=false;};
+        const hide=()=>{if(document.activeElement!==hit&&!hit.matches(":hover"))tooltip.hidden=true;};
+        hit.addEventListener("pointerenter",show);hit.addEventListener("focus",show);
+        hit.addEventListener("pointerleave",hide);hit.addEventListener("blur",()=>{if(!hit.matches(":hover"))tooltip.hidden=true;});
+        return {gap,bar,hit};
+    });
+    return (hours,zone)=>{
+        if(!hours?.length)return;
+        const hour=new Intl.DateTimeFormat("pl-PL",{timeZone:zone,hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+        const date=new Intl.DateTimeFormat("pl-PL",{timeZone:zone,day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",timeZoneName:"short"});
+        const max=Math.max(1,...hours.map(h=>h.count));
+        times.replaceChildren();
+        hours.forEach(({at,count,quality},i)=>{
+            const {gap,bar,hit}=columns[i];
+            const height=count?Math.max(3,47*count/max):quality==="online"?1:0;
+            bar.setAttribute("height",height);bar.setAttribute("y",49-height);
+            gap.setAttribute("class",quality==="offline"?"traffic-offline":quality==="missing"?"traffic-gap":"traffic-online");
+            const status=quality==="offline"?" · Przerwa w połączeniu z odbiornikiem":quality==="missing"?" · Brak pełnych danych":"";
+            hit.setAttribute("aria-label",date.format(at*1000)+" · Samoloty z pozycją: "+(count||quality==="online"?count:"—")+status);
+            el(times,"span",hour.format(at*1000));
         });
     };
 }
@@ -88,6 +124,7 @@ function telemetry(root,footer,signal){
     const mini=bars(today.p,"cc-mini-bars","Ruch w ciągu ostatnich 24 godzin");
     const reach=card("antenna","Zasięg stacji","cc-reach");
     const limit=el(reach.p,"strong","—","cc-count");
+    const rangeQuality=el(reach.p,"small","","cc-range-quality");
     const aim=svg(reach.p,"svg",{class:"cc-range-decor",viewBox:"-42 -42 84 84","aria-hidden":"true"});
     for(const radius of [10,23,36])svg(aim,"circle",{r:radius,fill:"none",stroke:"#21cbd6","stroke-width":.6});
     svg(aim,"path",{d:"M-36 0h72M0-36v72",stroke:"#2da2b0","stroke-width":.55});
@@ -106,7 +143,7 @@ function telemetry(root,footer,signal){
     const dailyValues=countsBlock("plane","Dzisiaj w eterze"), totalValues=countsBlock("layers","Moja kolekcja");
     const activity=el(footer,"section",undefined,"cc-footer-block cc-footer-activity");
     el(activity,"h2","Ruch (ostatnie 24 h)");
-    const activityBars=bars(activity,"cc-activity-bars","Unikalne samoloty w przedziałach półgodzinnych");
+    const activityBars=hourlyTraffic(activity);
     let known=false;
     async function read(){
         try{
@@ -116,16 +153,18 @@ function telemetry(root,footer,signal){
             receiver.heading.textContent=payload.receiver.error?"Brak sygnału":"Odbiornik online";
             light.classList.toggle("connected",!payload.receiver.error);
             last.textContent=payload.receiver.last_success
-                ?"Ostatni zapis · "+new Date(payload.receiver.last_success*1000).toLocaleTimeString("pl-PL",{timeStyle:"short"})
+                ?"Ostatni zapis · "+new Date(payload.receiver.last_success*1000).toLocaleTimeString("pl-PL",{timeStyle:"short",timeZone:payload.traffic_timezone})
                 :"Oczekiwanie na zapis";
             todayCount.textContent=count(payload.detected);
             highest.textContent=value(payload.highest,.3048,"m");
             fastest.textContent=value(payload.fastest,1.852,"km/h");
             closest.textContent=km(payload.closest);
             limit.textContent=km(payload.range);
+            rangeQuality.textContent=payload.range==null?"":({suspect:"Podejrzana pozycja",consistent:"Spójny ślad",unknown:"Bez weryfikacji"})[payload.range_quality]||"";
+            rangeQuality.dataset.quality=payload.range_quality||"";
             [payload.detected,payload.models,payload.airlines].forEach((v,i)=>dailyValues[i].textContent=count(v));
             [payload.collection.airframes,payload.collection.model||0,payload.collection.airline||0].forEach((v,i)=>totalValues[i].textContent=count(v));
-            mini(payload.traffic);activityBars(payload.traffic);
+            mini(payload.traffic_hours.map(row=>row.count));activityBars(payload.traffic_hours,payload.traffic_timezone);
         }catch{}
     }
     void read();

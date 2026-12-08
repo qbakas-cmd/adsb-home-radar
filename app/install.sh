@@ -11,9 +11,9 @@ die() { printf '%s\n' "$*" >&2; exit 1; }
 compose() {
     if [ -f "$INSTALL/compose.override.yaml" ]; then
         docker compose --project-directory "$INSTALL" --env-file "$INSTALL/.env" -p "$PROJECT" \
-            -f "$INSTALL/compose.yaml" -f "$INSTALL/compose.override.yaml" "$@"
+            -f "${COMPOSE_BASE:-$INSTALL/compose.yaml}" -f "$INSTALL/compose.override.yaml" "$@"
     else
-        docker compose --project-directory "$INSTALL" --env-file "$INSTALL/.env" -p "$PROJECT" -f "$INSTALL/compose.yaml" "$@"
+        docker compose --project-directory "$INSTALL" --env-file "$INSTALL/.env" -p "$PROJECT" -f "${COMPOSE_BASE:-$INSTALL/compose.yaml}" "$@"
     fi
 }
 
@@ -62,6 +62,7 @@ backup() {
     BACKUP=$(mktemp -d "$INSTALL/backups/flight-center-$(date +%Y%m%d-%H%M%S)-XXXXXX")
     cp "$INSTALL/.env" "$INSTALL/compose.yaml" "$INSTALL/.image" "$BACKUP/"
     if [ -f "$INSTALL/compose.override.yaml" ]; then cp "$INSTALL/compose.override.yaml" "$BACKUP/"; fi
+    if [ -f "$INSTALL/.compose-managed.sha256" ]; then cp "$INSTALL/.compose-managed.sha256" "$BACKUP/"; fi
     compose config > "$BACKUP/compose.resolved.yaml"
     remote="/tmp/$(basename "$BACKUP").sqlite"
     docker exec "$container" python /app/maintenance.py "$remote"
@@ -73,6 +74,32 @@ backup() {
     docker image tag "$(docker inspect -f '{{.Image}}' "$container")" "$PREVIOUS"
     printf '%s\n' "$PREVIOUS" > "$BACKUP/rollback-image"
     printf 'Kopia i poprzedni obraz: %s\n' "$BACKUP"
+}
+
+replace_base() {
+    temp=$(mktemp "$INSTALL/.compose-XXXXXX") || return
+    if ! cp "$1" "$temp" || ! mv -f "$temp" "$INSTALL/compose.yaml"; then
+        rm -f "$temp"
+        return 1
+    fi
+}
+
+managed_base() {
+    if [ -f "$INSTALL/.compose-managed.sha256" ] &&
+        [ "$(sha256sum < "$INSTALL/compose.yaml" | cut -d ' ' -f1)" = "$(cat "$INSTALL/.compose-managed.sha256")" ]; then
+        return 0
+    fi
+    # The unmodified 0.9.5.1 template predates the fingerprint.
+    [ "$(sha256sum < "$INSTALL/compose.yaml" | cut -d ' ' -f1)" = "603fddf2d18c8bb6769916467d2f3852da91f7d388b9c7d6364cd3b6a5fac80a" ]
+}
+
+fingerprint() { sha256sum < "$INSTALL/compose.yaml" | cut -d ' ' -f1 > "$INSTALL/.compose-managed.sha256"; }
+restore_fingerprint() {
+    if [ -f "$1/.compose-managed.sha256" ]; then
+        cp "$1/.compose-managed.sha256" "$INSTALL/.compose-managed.sha256"
+    else
+        rm -f "$INSTALL/.compose-managed.sha256"
+    fi
 }
 
 build_image() {
@@ -96,6 +123,7 @@ case "${1:-}" in
         # UID 10001 needs traversal only. Private audio and images can stay root-owned.
         chmod 755 "$INSTALL/audio" "$INSTALL/branding"
         cp "$SOURCE/compose.yaml" "$INSTALL/"
+        fingerprint
         token=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
         printf 'RADAR_PORT=%s\nRADAR_SETUP_TOKEN=%s\n' "$port" "$token" > "$INSTALL/.env"
         printf '%s\n' "$PROJECT" > "$INSTALL/.flight-center"
@@ -113,10 +141,20 @@ case "${1:-}" in
         backup
         build_image
         RADAR_IMAGE=$NEXT_IMAGE
+        replace=no
+        if managed_base; then
+            COMPOSE_BASE="$SOURCE/compose.yaml" compose config --quiet || die "Nowa konfiguracja Compose jest nieprawidłowa."
+            replace_base "$SOURCE/compose.yaml"
+            replace=yes
+        else
+            printf '%s\n' "Pozostawiono lokalnie zmieniony compose.yaml. Nowy szablon: $SOURCE/compose.yaml"
+        fi
         if start; then
             printf '%s\n' "$RADAR_IMAGE" > "$INSTALL/.image"
+            if [ "$replace" = yes ]; then fingerprint; fi
         else
             RADAR_IMAGE=$PREVIOUS
+            if [ "$replace" = yes ]; then replace_base "$BACKUP/compose.yaml"; fi
             start || die "Aktualizacja i powrót nie powiodły się. Kopia: $BACKUP"
             die "Nowy obraz nie wystartował. Przywrócono poprzedni obraz."
         fi
@@ -125,9 +163,31 @@ case "${1:-}" in
         managed
         ref=${2:-}
         [ -n "$ref" ] && [ -f "$ref/rollback-image" ] || die "Podaj katalog kopii z rollback-image."
+        [ -f "$ref/compose.yaml" ] || die "Brak compose.yaml w kopii."
+        current_image=$RADAR_IMAGE
         RADAR_IMAGE=$(cat "$ref/rollback-image")
         docker image inspect "$RADAR_IMAGE" >/dev/null
-        start || die "Poprzedni obraz nie wystartował."
+        COMPOSE_BASE="$ref/compose.yaml" compose config --quiet || die "Kopia Compose jest nieprawidłowa."
+        if managed_base; then
+            current=$(mktemp "$INSTALL/.rollback-XXXXXX")
+            cp "$INSTALL/compose.yaml" "$current"
+            replace_base "$ref/compose.yaml"
+            if ! start; then
+                replace_base "$current"
+                rm -f "$current"
+                RADAR_IMAGE=$current_image
+                start || die "Nie udało się uruchomić żadnego obrazu."
+                die "Rollback nie powiódł się. Przywrócono bieżącą wersję."
+            fi
+            rm -f "$current"
+            restore_fingerprint "$ref"
+        else
+            if ! start; then
+                RADAR_IMAGE=$current_image
+                start || die "Nie udało się uruchomić żadnego obrazu."
+                die "Rollback nie powiódł się. Przywrócono bieżącą wersję."
+            fi
+        fi
         printf '%s\n' "$RADAR_IMAGE" > "$INSTALL/.image"
         ;;
     uninstall)

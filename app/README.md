@@ -1,6 +1,6 @@
-# ADS-B Flight Center · Beta 0.9.5.1 Flight Data Accuracy
+# IKAR1090 · Beta 0.9.5.2
 
-ADS-B Flight Center to lekki pulpit obserwacji ruchu z własnego odbiornika.
+**Domowa stacja obserwacji lotniczej** to lekki pulpit ruchu ADS-B z własnego odbiornika.
 Radar Live, PlaneSpotter, kolekcja z rankingami, Replay, Heatmap, analiza
 anteny i SkyView są dostępne w jednej aplikacji. Dane obserwacji są
 zapisywane w lokalnej bazie SQLite.
@@ -11,6 +11,8 @@ zapisywane w lokalnej bazie SQLite.
 - [Opis konfiguracji i wcześniejszych wersji w punkcie przywracania 0.9.4](https://github.com/qbakas-cmd/adsb-home-radar/tree/backup/flight-center-0.9.4/app)
 
 ## Źródła i zachowanie widoków
+
+Rejestr zmian wydania opisano w [IKAR1090 0.9.5.2](IKAR-0952.md).
 
 Tryb LOCAL współpracuje z endpointem `aircraft.json` odbiornika readsb,
 tar1090 lub dump1090. Rozszerzenia INTERNET i HYBRID są planowane.

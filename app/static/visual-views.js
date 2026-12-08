@@ -224,6 +224,7 @@ const categories=[
     ["closest","Najbliższy przelot","distance_km",1,"km","#ff9f91","M12 4v16M4 12h16M8 8h8v8H8z"]
 ];
 function recordValue(row,field,factor,unit){return row&&unit==="km"?row[field].toLocaleString("pl-PL",{maximumFractionDigits:2})+" km":value(row?.[field],factor,unit);}
+const qualityLabel={suspect:"Podejrzana pozycja",consistent:"Spójny ślad",unknown:"Bez weryfikacji"};
 function recordCard(host,def,rows,signal,root){
     const [,label,field,factor,unit,accent,path]=def;
     const card=el(host,"article",undefined,"panel record-card");
@@ -235,6 +236,13 @@ function recordCard(host,def,rows,signal,root){
     el(top,"h2",label);
     el(card,"strong",recordValue(first,field,factor,unit),"record-value");
     if(!first){subtitle(card,"Brak wyniku w tym okresie.");return;}
+    if(first.evidence){
+        const {quality,lat,lon,alt_ft,source,nic,nac_p,sil,rssi}=first.evidence;
+        const evidence=el(card,"p",qualityLabel[quality],"cc-range-quality");evidence.dataset.quality=quality;
+        if(Number.isFinite(lat))evidence.title=[lat.toFixed(5)+", "+lon.toFixed(5),value(alt_ft,.3048,"m"),
+            source||"Źródło pozycji niedostępne",nic==null?"":("NIC "+nic),nac_p==null?"":("NACp "+nac_p),
+            sil==null?"":("SIL "+sil),rssi==null?"":(rssi+" dBFS")].filter(Boolean).join(" · ");
+    }
     const summary=el(card,"div",undefined,"record-airframe");
     airframe(summary,first,{lazy:true,signal});
     button(card,"Szczegóły rekordzisty",()=>details(root,{...first,favorite:state.favorites.has(first.hex)},signal),"plain-link");
@@ -244,7 +252,8 @@ function recordCard(host,def,rows,signal,root){
             const line=el(ranking,"li");
             const id=identify(row);
             button(line,id.call,()=>details(root,{...row,favorite:state.favorites.has(row.hex)},signal),"plain-link");
-            el(line,"span",recordValue(row,field,factor,unit),"mono");
+            const reading=el(line,"span",recordValue(row,field,factor,unit),"mono");
+            if(row.evidence)reading.title=qualityLabel[row.evidence.quality];
         }
     }
     list(rows.slice(0,5));

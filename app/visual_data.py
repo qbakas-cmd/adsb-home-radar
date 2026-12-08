@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 
 from metadata import military_flag
 import collection
+import operations
 
 PERIODS = {"1h": 3600, "6h": 21600, "24h": 86400, "7d": 604800, "30d": 2592000}
 RECORDS = {
@@ -211,6 +212,8 @@ def records(db, period, timezone, now):
         f.distance_km,f.observed,c.model,c.registration,c.type
         FROM range_record f LEFT JOIN aircraft_catalog c USING(hex)
         WHERE f.day>=? ORDER BY f.distance_km DESC LIMIT 20""",(since,))]
+    for row in result["farthest"]:
+        row["evidence"] = operations.range_evidence(db,row)
     result["range_history"] = [dict(row) for row in db.execute("""SELECT hex,day,observed,distance_km
         FROM range_record WHERE day>=? ORDER BY observed DESC LIMIT 25""",(since,))]
     return result

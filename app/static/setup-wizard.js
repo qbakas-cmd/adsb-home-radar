@@ -12,7 +12,7 @@ async function setupPost(path,data,signal){
 
 export function wizard(existing){
     const dlg=el(document.body,"dialog",undefined,"setup-wizard");
-    dlg.setAttribute("aria-label","Kreator ADS-B Flight Center");
+    dlg.setAttribute("aria-label","Kreator IKAR1090");
     const cancellation=new AbortController();
     dlg.addEventListener("cancel",event=>event.preventDefault());
     dlg.addEventListener("close",()=>{cancellation.abort();dlg.remove();},{once:true});
@@ -23,7 +23,8 @@ export function wizard(existing){
     const frame=el(dlg,"div",undefined,"setup-frame");
     const brand=el(frame,"header",undefined,"setup-brand");
     const logo=el(brand,"img");logo.src="/static/radar-icon.svg";logo.alt="";logo.width=44;logo.height=44;
-    el(brand,"strong","ADS-B Flight Center");
+    el(brand,"strong","IKAR1090");
+    el(brand,"small","Domowa stacja obserwacji lotniczej");
     const progress=el(frame,"progress");progress.max=stages.length;progress.setAttribute("aria-label","Postęp konfiguracji");
     const card=el(frame,"form",undefined,"setup-card flow");
     const instructions=el(frame,"div",undefined,"setup-nav controls");
@@ -146,7 +147,7 @@ export function installationPanel(root,signal){
             Object.assign(config,{name:settings.stationName,theme:settings.theme,
                 night_brightness:settings.nightBrightness,units:config.units??"metric"});
             const url=URL.createObjectURL(new Blob([JSON.stringify({schema:1,config},null,2)],{type:"application/json"}));
-            const download=el(null,"a");download.href=url;download.download="flight-center-config.json";download.click();
+            const download=el(null,"a");download.href=url;download.download="IKAR1090-config.json";download.click();
             setTimeout(()=>URL.revokeObjectURL(url),1000);
             status.textContent="Wyeksportowano konfigurację stacji.";
         }catch(error){status.textContent=error.message;}

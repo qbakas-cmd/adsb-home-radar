@@ -7,17 +7,11 @@ export function presentation(){
         body.classList.remove("rail-expanded");
         menu.setAttribute("aria-expanded","false");
     }
-    let wasFullscreen=false;
     function sync(){
         const active=Boolean(document.fullscreenElement)||body.classList.contains("viewport-mode");
         body.classList.toggle("app-fullscreen",active);
         full.textContent=active?"Wyjdź z pełnego ekranu":"Pełny ekran";
         full.setAttribute("aria-pressed",active);
-        if(active&&!wasFullscreen&&innerWidth>760){
-            body.classList.add("rail-expanded");menu.setAttribute("aria-expanded","true");
-        }
-        if(!active)close();
-        wasFullscreen=active;
     }
     $("nav-close").onclick=()=>{close();menu.focus({preventScroll:true});};
     menu.onclick=()=>{
@@ -25,6 +19,7 @@ export function presentation(){
         menu.setAttribute("aria-expanded",open);
         if(open)rail.querySelector("[aria-current=page], a")?.focus({preventScroll:true});
     };
+    document.addEventListener("pointerdown",event=>{if(!rail.contains(event.target)&&!menu.contains(event.target))close();});
     rail.addEventListener("click",event=>{if(event.target.closest("a"))close();});
     full.onclick=async()=>{
         if(document.fullscreenElement){await document.exitFullscreen().catch(()=>{});}

@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import operations
 from receiver_sources import DISCOVERY, PLANNED, LocalSource, discover, feed_url
 
-VERSION = "0.9.5.1-beta"
+VERSION = "0.9.5.2-beta"
 THEMES = {"control","beskidy","night"}
 
 

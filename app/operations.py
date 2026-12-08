@@ -8,12 +8,57 @@ DEFAULT_SITE = (0, 0, 0)
 
 
 def record_schema(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS range_fix (observed REAL, hex TEXT, lat REAL, lon REAL,
+        alt_ft REAL, source TEXT, nic INTEGER, nac_p INTEGER, sil INTEGER, rssi REAL,
+        PRIMARY KEY(observed,hex)) WITHOUT ROWID""")
     db.execute("""CREATE TABLE IF NOT EXISTS observation_summary (
         day TEXT, hex TEXT, callsign TEXT, distance_km REAL, slow_kt REAL, hour INTEGER,
         heading TEXT, airline TEXT, route TEXT, PRIMARY KEY(day,hex)) WITHOUT ROWID""")
     db.execute("""CREATE TABLE IF NOT EXISTS range_record (
         day TEXT, observed REAL, hex TEXT, callsign TEXT, distance_km REAL NOT NULL,
         PRIMARY KEY(day,observed)) WITHOUT ROWID""")
+
+
+def distance_km(lat, lon, other_lat, other_lon):
+    a, b = map(math.radians, (lat, other_lat))
+    delta = math.radians(other_lon-lon)
+    h = math.sin((b-a)/2)**2 + math.cos(a)*math.cos(b)*math.sin(delta/2)**2
+    return 12742*math.asin(math.sqrt(max(0,min(1,h))))
+
+
+def impossible_jump(a, b, seconds):
+    # Allow for position uncertainty and for speeds above those typical of transport aircraft.
+    return distance_km(a["lat"],a["lon"],b["lat"],b["lon"]) > 8 + seconds*.75
+
+
+def range_evidence(db, row):
+    observed = row["observed"]
+    live = db.execute("SELECT lat,lon,alt_ft,source,nic,nac_p,sil,rssi FROM range_fix WHERE observed=? AND hex=?",
+                      (observed,row["hex"])).fetchone()
+    bucket = int(observed)//30*30
+    samples = [dict(p) for p in db.execute("""SELECT bucket,lat,lon,alt_ft FROM positions
+        WHERE hex=? AND bucket BETWEEN ? AND ? ORDER BY bucket""",(row["hex"],bucket-90,bucket+90))]
+    evidence = dict(live) if live else next((p for p in samples if p["bucket"]==bucket),None)
+    if evidence is None:
+        return {"quality":"unknown"}
+    if not live:
+        origin = site(db)
+        derived=distance_km(origin["lat"],origin["lon"],evidence["lat"],evidence["lon"])
+        if abs(row["distance_km"]-derived) > .05:
+            return {"quality":"unknown"}
+    others = [p for p in samples if p["bucket"]!=bucket]
+    # Check nearby samples in both directions. A single position has no continuity evidence.
+    before = next((p for p in reversed(others) if p["bucket"]<bucket),None)
+    after = next((p for p in others if p["bucket"]>bucket),None)
+    adjacent = [p for p in (before,after) if p is not None]
+    jumps = [impossible_jump(evidence,p,abs(p["bucket"]-bucket)+30) for p in adjacent]
+    if jumps and all(jumps):
+        quality = "suspect"
+    elif jumps and not any(jumps):
+        quality = "consistent"
+    else:
+        quality = "unknown"
+    return {**evidence,"quality":quality}
 
 
 def save_summary(db, rows):
@@ -159,6 +204,10 @@ def observe(db, aircraft, now, day, hour):
         if previous is None or winner[3]>=previous+.1:
             db.execute("INSERT OR IGNORE INTO range_record VALUES (?,?,?,?,?)",
                        (day,now,winner[1],winner[2],winner[3]))
+            plane = next(p for p in aircraft if p["hex"]==winner[1])
+            db.execute("INSERT OR IGNORE INTO range_fix VALUES (?,?,?,?,?,?,?,?,?,?)",
+                       (now,plane["hex"],plane["lat"],plane["lon"],plane.get("alt_geom",plane.get("alt_baro")),
+                        *(plane.get(key) for key in ("type","nic","nac_p","sil","rssi"))))
 
 
 def import_frame(db, payload):

@@ -40,7 +40,7 @@ def run(host):
                 return
             state = "połączony"
             client.publish(topic + "/availability", "online", qos=1, retain=True)
-            device = {"identifiers": [device_id], "name": "ADS-B Home Radar"}
+            device = {"identifiers": [device_id], "name": "IKAR1090"}
             for component, key, label in [
                 ("sensor", "aircraft", "Odebrane samoloty"),
                 ("sensor", "positioned", "Samoloty z pozycją"),
@@ -71,3 +71,4 @@ def run(host):
             time.sleep(15)
     except (ImportError, OSError, ValueError):
         state = "błąd konfiguracji lub połączenia"
+

@@ -85,17 +85,24 @@ export function airlineBadge(root,id){
     const badge=el(root,"span",undefined,"airline-badge");
     if(!id.operator){badge.hidden=true;return badge;}
     const emblem=el(badge,"span",id.code||"•","airline-mark");
-    if(id.domain){
+    const bundled={LOT:"lot",RYR:"ryr",EZY:"ezy"}[id.code];
+    if(bundled||id.domain){
         const img=el(badge,"img");img.alt="";img.width=24;img.height=24;img.loading="lazy";
-        img.hidden=true;
+        img.style.visibility="hidden";
+        const ready=()=>{img.style.visibility="";emblem.remove();};
+        if(bundled){
+            img.loading="eager";img.onerror=()=>img.remove();img.onload=ready;img.classList.add("bundled-logo");
+            img.src="/static/airline-"+bundled+".svg";
+        }else{
         const direct=()=>{
             img.onerror=()=>img.remove();
-            img.onload=()=>{img.hidden=false;emblem.remove();};
+            img.onload=()=>{img.style.visibility="";emblem.remove();};
             img.src="https://"+id.domain+"/favicon.ico";
         };
         img.onerror=direct;
-        img.onload=()=>{if(img.naturalWidth<=16)direct();else{img.hidden=false;emblem.remove();}};
+        img.onload=()=>{if(img.naturalWidth<=16)direct();else{img.style.visibility="";emblem.remove();}};
         img.src="https://www.google.com/s2/favicons?sz=64&domain="+encodeURIComponent(id.domain);
+        }
     }
     el(badge,"span",id.operator);
     return badge;

@@ -4,7 +4,7 @@ from datetime import datetime
 
 import operations
 
-BUCKET = 1800
+BUCKET = 3600
 
 
 def trails(db, aircraft, now=None):
@@ -39,13 +39,37 @@ def summary(db, timezone, receiver, now=None):
     origin = operations.site(db)
     result["range"] = db.execute("SELECT max(km) FROM reception WHERE lat=? AND lon=?",
                                  (origin["lat"],origin["lon"])).fetchone()[0]
+    peak = db.execute("SELECT hex,observed,distance_km FROM range_record ORDER BY distance_km DESC LIMIT 1").fetchone()
+    result["range_quality"] = (operations.range_evidence(db,peak)["quality"]
+                               if peak and result["range"] is not None and abs(peak["distance_km"]-result["range"])<.05 else "unknown")
     result["collection"] = {"airframes": db.execute("SELECT count(*) FROM collection_sessions").fetchone()[0],
                             **{row[0]:row[1] for row in db.execute(
                                 """SELECT kind,count(*) FROM collection_awards
                                 WHERE kind IN ('model','airline') GROUP BY kind""")}}
-    start = int(now)//BUCKET*BUCKET-47*BUCKET
-    observed = dict(db.execute("""SELECT bucket/? period,count(DISTINCT hex) tracks
-        FROM positions WHERE bucket>=? AND bucket<=? GROUP BY period""",(BUCKET,start,int(now))))
-    result["traffic"] = [observed.get(bucket//BUCKET,0) for bucket in range(start,start+48*BUCKET,BUCKET)]
+    local = datetime.fromtimestamp(now, timezone)
+    end_start = int(now)-local.minute*60-local.second
+    start = end_start-23*BUCKET
+    observed = dict(db.execute("""SELECT (bucket-?)/? period,count(DISTINCT hex) tracks
+        FROM positions WHERE bucket>=? AND bucket<=? GROUP BY period""",(start,BUCKET,start,int(now))))
+    minutes = dict(db.execute("SELECT minute,flags FROM receiver_minutes WHERE minute BETWEEN ? AND ?",
+                             (start//60,int(now)//60)))
+    traffic = []
+    for i in range(24):
+        bucket = start+i*BUCKET
+        flags = [minutes.get(m, 0) for m in range(bucket//60, min((bucket+BUCKET)//60, int(now)//60+1))]
+        received = observed.get(i, 0)
+        if any(f & 2 for f in flags):
+            quality = "offline"
+        elif not all(f == 1 for f in flags):
+            quality = "missing"
+        else:
+            quality = "online"
+        traffic.append({"at":bucket,"count":received,"quality":quality})
+    legacy_start = int(now)//1800*1800-47*1800
+    legacy = dict(db.execute("""SELECT bucket/1800,count(DISTINCT hex) FROM positions
+        WHERE bucket BETWEEN ? AND ? GROUP BY 1""",(legacy_start,int(now))))
+    result["traffic"] = [legacy.get(t//1800,0) for t in range(legacy_start,legacy_start+86400,1800)]
+    result["traffic_hours"] = traffic
+    result["traffic_timezone"] = str(timezone)
     result["receiver"] = receiver
     return result
