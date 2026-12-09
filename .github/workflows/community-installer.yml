@@ -19,5 +19,6 @@ jobs:
           fetch-depth: 0
       - run: python3 -m unittest -v
         working-directory: app
+      - run: node --test app/test_radar_motion.mjs
       - run: sh app/test_strict_docker.sh
       - run: sh app/test_community_installer.sh

@@ -1,5 +1,5 @@
 export const settings = {theme:"control", range:100, rotation:0, alertsRange:50, volume:70,
-    quiet:false, quietSchedule:true, quietFrom:22, quietTo:6, nightFrom:21, nightTo:6, nightBrightness:55, autoNight:false, clockUtc:false, radarCycle:false, idle:5, cities:true, kioskSpotlight:true, radarTiles:true, radarFloating:false, radarLabels:"auto", radarTrails:true, stationName:"Stacja ADS-B", receiverLabel:"Odbiornik ADS-B",
+    quiet:false, quietSchedule:true, quietFrom:22, quietTo:6, nightFrom:21, nightTo:6, nightBrightness:55, autoNight:false, clockUtc:false, radarCycle:false, idle:5, cities:true, kioskSpotlight:true, radarTiles:true, radarFloating:false, radarLabels:"auto", radarTrails:true, smoothRadar:true, radarPoints:true, radarLast:true, radarForecast:true, trailLength:8, sweepEnabled:true, sweepIntensity:38, sweepPeriod:13, themeSchedule:"legacy", dayTheme:"daylight", nightTheme:"night", stationName:"Stacja ADS-B", receiverLabel:"Odbiornik ADS-B",
     military:true, rare:true, rescue:true, emergency:true, favorite:true, logEvents:true};
 const savedKeys=new Set();
 try {
@@ -93,8 +93,17 @@ export function timeWindow(from,to){
 }
 export function applyTheme(){
     const root=document.documentElement;
-    const night=settings.theme==="night"||(settings.autoNight&&timeWindow(settings.nightFrom,settings.nightTo));
-    root.dataset.theme=settings.theme==="beskidy"?"beskidy":"control";
+    const hour=Number(new Intl.DateTimeFormat("en",{hour:"numeric",hourCycle:"h23",timeZone:state.timezone}).format());
+    const from=settings.nightFrom,to=settings.nightTo;
+    const scheduled=from!==to&&(from<to?hour>=from&&hour<to:hour>=from||hour<to);
+    const automatic=settings.themeSchedule==="solar"?solarNight(new Date(),state.site):
+        settings.themeSchedule==="hours"?scheduled:false;
+    const theme=["hours","solar"].includes(settings.themeSchedule)?(automatic?settings.nightTheme:settings.dayTheme):settings.theme;
+    const night=theme==="night"||(settings.themeSchedule==="legacy"&&settings.autoNight&&scheduled);
+    root.dataset.theme=theme==="night"?"control":theme;
+    root.style.setProperty("--sweep-level",settings.sweepEnabled?settings.sweepIntensity/100:0);
+    root.style.setProperty("--sweep-period",settings.sweepPeriod+"s");
+    root.dataset.sweep=settings.sweepEnabled&&settings.sweepIntensity>0?"on":"off";
     root.dataset.night=String(night);
     const intensity=night?Math.max(20,Math.min(100,settings.nightBrightness))/100:1;
     root.style.setProperty("--night-light",intensity);
@@ -112,4 +121,15 @@ export async function favorite(hex){
     const {enabled}=await post("/api/favorites",{hex,enabled:!state.favorites.has(hex)});
     if(enabled)state.favorites.add(hex);else state.favorites.delete(hex);
     return enabled;
+}
+
+export function solarNight(date,{lat,lon}){
+    const radians=Math.PI/180;
+    const day=(date-Date.UTC(date.getUTCFullYear(),0,1))/86400000;
+    const gamma=2*Math.PI/(new Date(Date.UTC(date.getUTCFullYear(),1,29)).getUTCMonth()===1?366:365)*(day-.5);
+    const equation=229.18*(.000075+.001868*Math.cos(gamma)-.032077*Math.sin(gamma)-.014615*Math.cos(2*gamma)-.040849*Math.sin(2*gamma));
+    const decl=.006918-.399912*Math.cos(gamma)+.070257*Math.sin(gamma)-.006758*Math.cos(2*gamma)+.000907*Math.sin(2*gamma)-.002697*Math.cos(3*gamma)+.00148*Math.sin(3*gamma);
+    const angle=(date.getUTCHours()*15+date.getUTCMinutes()/4+equation/4+lon-180)*radians;
+    const sine=Math.sin(lat*radians)*Math.sin(decl)+Math.cos(lat*radians)*Math.cos(decl)*Math.cos(angle);
+    return sine<Math.sin(-.833*radians);
 }

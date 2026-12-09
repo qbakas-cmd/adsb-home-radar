@@ -1,0 +1,93 @@
+:root {
+    --sweep-rgb:31 231 216;
+    --sweep-theme:.72;
+    --sweep-mode:1;
+}
+:root[data-theme=beskidy] {--sweep-rgb:68 228 179;--sweep-theme:.62}
+:root[data-night=true] {--sweep-theme:calc(.48 * var(--night-light))}
+:root[data-observation-mode=INTERNET] {--sweep-mode:.74}
+.soft-sweep-frame {pointer-events:none}
+.soft-sweep {
+    width:100%;height:100%;border-radius:50%;
+    background:conic-gradient(from 0deg,transparent 0deg 291deg,rgb(var(--sweep-rgb) / .025) 309deg,
+        rgb(var(--sweep-rgb) / .18) 340deg,rgb(var(--sweep-rgb) / .43) 354deg,
+        rgb(var(--sweep-rgb) / .12) 358deg,transparent 360deg);
+    mask-image:radial-gradient(circle,transparent 0%,black 25% 63%,transparent 71%);
+    opacity:calc(var(--sweep-level,.38) * var(--sweep-theme) * var(--sweep-mode));
+    animation:soft-radar-spin var(--sweep-period,13s) linear infinite;
+    will-change:transform;
+}
+@keyframes soft-radar-spin {to{transform:rotate(1turn)}}
+:root[data-sweep=off] .soft-sweep {animation:none;visibility:hidden;will-change:auto}
+@media(prefers-reduced-motion:reduce){.soft-sweep{animation:none;will-change:auto}}
+.radar-stale {opacity:.55}
+.radar-fix {cursor:help;pointer-events:all}
+.radar-fix-hint {position:absolute;z-index:4;bottom:2rem;left:1rem;background:var(--surface);color:var(--text);border:1px solid var(--line);padding:.6rem;cursor:pointer}
+.settings-center {display:grid;grid-template-columns:220px minmax(0,760px);gap:clamp(12px,3vw,40px);align-items:start}
+.settings-nav {display:grid;gap:4px;padding:8px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.settings-nav button {text-align:left;min-height:40px}
+.settings-nav button[aria-pressed=true],.theme-tiles button[aria-pressed=true] {border-color:var(--accent);box-shadow:inset 3px 0 var(--accent)}
+.settings-content .panel[hidden]{display:none}
+.settings-content .panel {display:grid;justify-items:start;gap:11px;padding:clamp(12px,2.1vw,25px)}
+.settings-content label {max-width:100%;align-items:center}
+.settings-content input[type=number]{width:8ch}
+.settings-content input[type=text],.settings-content input[type=password],.settings-content select {max-width:min(100%,25rem)}
+.settings-content input[type=checkbox] {appearance:none;width:36px;height:20px;border:1px solid var(--line);border-radius:12px;margin:0 6px;background:var(--surface2);cursor:pointer}
+.settings-content input[type=checkbox]::before {content:"";display:block;width:12px;height:12px;border-radius:50%;margin:3px;background:var(--muted)}
+.settings-content input[type=checkbox]:checked::before {transform:translateX(15px);background:var(--accent)}
+.theme-tiles {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;width:100%}
+.theme-tiles button {padding:8px;white-space:normal}
+.theme-tiles button::before {content:"";display:block;height:56px;margin:0 0 7px;border-radius:6px;border:1px solid var(--line);
+    background:radial-gradient(circle at center,transparent 16%,var(--preview-line) 17% 19%,transparent 20% 29%,var(--preview-line) 30% 32%,transparent 33%),
+        linear-gradient(90deg,var(--preview-panel) 19%,var(--preview-bg) 19% 78%,var(--preview-panel) 78%)}
+.theme-tiles button {--preview-bg:#061925;--preview-panel:#103246;--preview-line:#28dacf}
+.theme-tiles button[data-preview=beskidy]{--preview-bg:#061e19;--preview-panel:#123c33;--preview-line:#77e4b7}
+.theme-tiles button[data-preview=night]{--preview-bg:#020a11;--preview-panel:#08212e;--preview-line:#408a8d}
+.theme-tiles button[data-preview=daylight]{--preview-bg:#e9eef3;--preview-panel:#fff;--preview-line:#168e94}
+@media(max-width:670px){.settings-center{grid-template-columns:minmax(0,1fr)}
+    .settings-nav,.theme-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .settings-content label{flex-wrap:wrap}
+}
+:root[data-theme=daylight] {
+    color-scheme:light;--bg:#e9eef3;--rail:#f2f6f9;--surface:#fff;--surface2:#eef4f7;--line:#c8d4de;
+    --text:#18354b;--muted:#536879;--accent:#11747b;--warning:#855000;--danger:#a8213a;--radar:#e6f1ed;
+    --scope-inner:#e8f4eb;--scope-middle:#e4efed;--scope-edge:#dbe7ec;--scope-border:#c8d4de;
+    --scope-pill:#f4f9fb;--scope-text:#24495d;--scope-cardinal:#855000;
+    --radar-label-bg:#fff;--radar-label-text:#18354b;--local-plane:#8b550c;--internet-plane:#176b9e;
+    --sweep-rgb:12 133 145;--sweep-theme:.55;
+}
+[data-theme=daylight] :is(.workspace,.cc-composition,.command-mast,.rail,body.app-fullscreen .rail,#main-rail,.setup-frame,.saver-console) {
+    background:var(--bg);color:var(--text);border-color:var(--line)
+}
+[data-theme=daylight] :is(.cc-tile,.cc-aircraft,.cc-footer,.panel,dialog,.cc-flight-route,.cc-record,.cc-value,.command-preference-menu,.setup-card,.saver-card,.saver-weather) {
+    background:var(--surface);color:var(--text);border-color:var(--line);box-shadow:0 4px 14px #18354b12
+}
+[data-theme=daylight] :is(.cc-tile,.cc-aircraft,.cc-footer)::before {display:none}
+[data-theme=daylight] :is(.command-wordmark strong,.command-station strong,.command-clock time,.rail nav a,.cc-aircraft-mast h2,.airline-badge,.saver-brand,.saver-time time) {
+    color:var(--text);text-shadow:none
+}
+[data-theme=daylight] :is(.command-wordmark small,.command-station small,.command-clock small,.rail-foot span,.cc-footer-values small,.cc-activity-times,.saver-card p,.saver-card h3,.saver-time p,.saver-brand p) {color:var(--muted)}
+[data-theme=daylight] :is(.command-wordmark em,.cc-count.is-amber,.cc-footer-values strong,.saver-detections strong) {color:var(--warning)}
+[data-theme=daylight] :is(.command-plane,.scope-ring,.scope-outer,.rail nav a .icon) {filter:none}
+[data-theme=daylight] .scope-tiles {opacity:.63;filter:saturate(.64)}
+[data-theme=daylight] .scope-land {fill:#b5cfba;stroke:#75958c}
+[data-theme=daylight] .scope-lakes {fill:#b5dce5;stroke:#80a3af}
+[data-theme=daylight] .scope-borders {stroke:#5f8c91}
+[data-theme=daylight] .rail nav a[aria-current=page] {background:#d6eeef;color:var(--text);box-shadow:none;border-color:var(--accent)}
+[data-theme=daylight] :is(button,input,select,.button,.cc-aircraft-actions button) {background:var(--surface2);color:var(--text);border-color:var(--line);box-shadow:none}
+[data-theme=daylight] :is(.cc-provider,.cc-position-source,.cc-count,.cc-volume strong,.cc-aircraft-metric strong,.saver-card strong,.command-icon) {color:var(--accent)}
+[data-theme=daylight] .command-scenery {opacity:.22}
+[data-theme=daylight] .cc-activity-bars {fill:#168e94;filter:none}
+[data-theme=daylight] .cc-traffic-tooltip {background:var(--surface);color:var(--text)}
+@media(max-width:760px){[data-theme=daylight] #main-rail {background:var(--rail)}}
+
+.settings-content .panel-body {max-width:100%;width:100%;display:grid;justify-items:start;gap:12px}
+.settings-content label {display:flex;flex-wrap:wrap;gap:8px}
+.cc-source-detail {font-size:clamp(8px,.7vw,12px);max-width:100%;overflow-wrap:anywhere}
+[data-theme=daylight] :is(#main-rail nav a .icon,.command-brand svg,.command-station svg,.cc-model .command-icon,.command-preferences summary svg){color:var(--accent);filter:none}
+[data-theme=daylight] :is(.cc-device small,.cc-volume span,.cc-today>small,.cc-model p,.cc-range-quality,.cc-scope-controls label,.cc-map-credit,.cc-map-credit a,.cc-aircraft-switch .cc-subtle,.cc-route-foot,.cc-route-sources){color:var(--muted)}
+[data-theme=daylight] :is(.cc-metrics>div,.cc-vertical,.cc-aircraft-content .airframe-photo,.command-preferences summary,.airframe-fallback,.flight-hero,.flight-facts,.flight-instrument){background:var(--surface2);border-color:var(--line)}
+[data-theme=daylight] :is(.cc-metrics span,.cc-vertical span,.flight-facts dt,.flight-facts dd,.cc-flight-route h3,.cc-flight-route a,.airframe-fallback span){color:var(--text)}
+[data-theme=daylight] :is(.cc-metrics strong,.cc-receiver h2,#command-mode){color:var(--accent)}
+[data-theme=daylight] :is(.flight-dialog header,.flight-section,.flight-metric,.odbl-notice,.record-ranking li){background:var(--surface);color:var(--text);border-color:var(--line)}
+[data-theme=daylight] .airframe-fallback {color:var(--muted)}

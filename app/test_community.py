@@ -65,7 +65,7 @@ class CommunityTests(unittest.TestCase):
             with urlopen(req,timeout=5) as response:
                 return json.load(response)
         self.assertFalse(request("/api/setup")["ready"])
-        self.assertEqual(request("/health")["version"],"0.9.6-beta")
+        self.assertEqual(request("/health")["version"],"0.9.6.1-beta")
         with self.assertRaises(HTTPError) as invalid:
             request("/api/setup/test",{"token":"wrong","feed":upstream})
         self.assertEqual(invalid.exception.code,403)

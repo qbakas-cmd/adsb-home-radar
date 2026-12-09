@@ -118,7 +118,11 @@ class InternetIntegrationTests(unittest.TestCase):
         self.assertNotIn("rssi",visible)
         self.assertNotIn("messages",visible)
         self.assertEqual(request("/api/coverage"),[])
-        self.assertEqual(request("/api/radar-summary")["collection"]["airframes"],1)
+        summary=request("/api/radar-summary")
+        self.assertEqual(summary["collection"]["airframes"],1)
+        self.assertEqual(summary["schedule"]["interval"],200)
+        self.assertGreater(summary["schedule"]["due"],summary["schedule"]["at"])
+        self.assertLess(visible["position_at"],snapshot["fetched"])
         self.assertEqual(request("/api/aircraft")[0]["hex"],"a0b001")
         with closing(collector.connect("INTERNET")) as db, db:
             collection.sync(db,time.time())

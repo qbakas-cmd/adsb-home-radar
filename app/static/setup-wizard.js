@@ -100,7 +100,7 @@ export function wizard(existing,{editing=false}={}){
             el(card,"small","Przykłady: Europe/Warsaw, Europe/London, UTC.","muted");
             select(card,"Jednostki Radar Live",[["metric","Metryczne"],["aviation","Lotnicze · stopy, węzły, mile morskie"]],config.units,v=>config.units=v);
         }else if(step===6){
-            select(card,"Wygląd",[["control","Centrum kontroli"],["beskidy","Beskidy"],["night","Tryb nocny"]],config.theme,v=>config.theme=v);
+            select(card,"Wygląd",[["control","Centrum kontroli"],["beskidy","Beskidy"],["night","Night Vision"],["daylight","Daylight"]],config.theme,v=>config.theme=v);
             field("Jasność nocna (%)",{type:"range",value:config.night_brightness,min:20,max:100,step:1},v=>config.night_brightness=Number(v));
         }else{
             el(card,"strong",config.name);
@@ -137,12 +137,12 @@ export function wizard(existing,{editing=false}={}){
     render();dlg.showModal();
 }
 
-export function installationPanel(root,signal){
+export function installationPanel(root,signal,{sourceAction=true}={}){
     const version=el(root,"p","Odczyt wersji…");
     let installed="";
     get("/api/version",signal).then(report=>{installed=report.version;version.textContent="Zainstalowano "+installed+" · "+report.mode;})
         .catch(()=>version.textContent="Nie udało się odczytać wersji.");
-    button(root,"Zmień tryb pracy lub źródło",async()=>{
+    if(sourceAction)button(root,"Zmień tryb pracy lub źródło",async()=>{
         try{wizard(await get("/api/setup",signal),{editing:true});}catch{}
     });
     const status=el(root,"p",undefined,"muted");status.setAttribute("role","status");

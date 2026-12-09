@@ -1,4 +1,4 @@
-# IKAR1090 · Beta 0.9.6
+# IKAR1090 · Beta 0.9.6.1
 
 **Domowa stacja obserwacji lotniczej** to lekki pulpit ruchu ADS-B z własnego odbiornika.
 Radar Live, PlaneSpotter, kolekcja z rankingami, Replay, Heatmap, analiza
@@ -30,3 +30,5 @@ Panorama w SkyView jest ilustracją.
 
 
 - [Tryb INTERNET i porównanie dostawców](INTERNET-RADAR.md)
+
+- [Smooth Radar i Daylight](SMOOTH-RADAR.md)

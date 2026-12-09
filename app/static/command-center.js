@@ -4,6 +4,7 @@ import {identify,airlineBadge,photo} from "./airframes.js";
 import {radarCard} from "./visual-views.js";
 import {flightRoute,observationKey,countryLabel,routeLabels,fr24,diagnostics} from "./flight-route.js";
 import {alarmLabel,showTelemetry,sidePlane,vertical} from "./flight-telemetry.js";
+import {motion,validFix} from "./radar-motion.js";
 import {flag} from "./country-flag.js";
 import {aircraftAltitude,aircraftSpeed,aircraftDistance} from "./units.js";
 
@@ -146,14 +147,28 @@ function telemetry(root,footer,signal){
     const activity=el(footer,"section",undefined,"cc-footer-block cc-footer-activity");
     el(activity,"h2","Ruch (ostatnie 24 h)");
     const activityBars=hourlyTraffic(activity);
-    let known=false;
+    const timing=internet?el(deviceCopy,"small","","cc-provider-timing"):null;
+    const sourceDetail=el(deviceCopy,"small","","cc-source-detail");
+    let known=false,schedule=null,fetched=null;
+    function countdown(){
+        if(!timing||!schedule)return;
+        const now=schedule.at+(performance.now()-schedule.local)/1000;
+        timing.textContent=(fetched?"Wiek "+Math.max(0,Math.floor(now-fetched))+" s · ":"")+
+            "Interwał "+schedule.interval+" s · "+(schedule.due>now?"za "+Math.ceil(schedule.due-now)+" s":"oczekiwanie na pobranie");
+    }
+    const clock=internet?setInterval(countdown,1000):null;
+    signal.addEventListener("abort",()=>clearInterval(clock),{once:true});
     async function read(){
         try{
             const payload=await get("/api/radar-summary",AbortSignal.any([signal,AbortSignal.timeout(6500)]));
             if(signal.aborted)return;
             known=true;
+            if(payload.schedule){schedule={...payload.schedule,local:performance.now()};fetched=payload.receiver.last_success;countdown();}
             receiver.heading.textContent=payload.receiver.error?(internet?"Dostawca niedostępny":"Brak sygnału"):(internet?"Dostawca online":"Odbiornik online");
             receiver.heading.title=payload.receiver.error||"";
+            if(timing)timing.title=receiver.heading.title;
+            sourceDetail.textContent=internet?(payload.receiver.error||""):
+                Number.isFinite(payload.receiver.messages)?count(payload.receiver.messages)+" wiadomości ADS-B":"";
             light.classList.toggle("connected",!payload.receiver.error);
             last.textContent=payload.receiver.last_success
                 ?(internet?"Pobrano · ":"Ostatni zapis · ")+new Date(payload.receiver.last_success*1000).toLocaleTimeString("pl-PL",{timeStyle:"short",timeZone:payload.traffic_timezone})
@@ -396,7 +411,10 @@ export function radar(root,signal){
     if(settings.radarTiles)link(sources,"© OpenStreetMap","https://www.openstreetmap.org/copyright","").target="_blank";
     const floating=radarCard(stage,plot,signal);
     const identity=selected(main,signal);
-    let drawing,cycleAt=0;
+    let drawing,cycleAt=0,nodes,lastFrame=0,frameId;
+    const fixes=new Map();
+    const hint=el(stage,"output","","radar-fix-hint");hint.hidden=true;
+    hint.onclick=()=>hint.hidden=true;
     const cycle=button(controls,"Auto",()=>{set("radarCycle",!settings.radarCycle);cycleAt=0;update();},"cc-subtle");
     cycle.setAttribute("aria-label","Automatyczna prezentacja samolotów");
     const draw=()=>drawing=scope(plot,state.site,range,settings.rotation,settings.cities);
@@ -418,12 +436,53 @@ export function radar(root,signal){
         }
         const plane=shown.find(p=>p.hex===state.selected)||live.find(({p})=>p.hex===state.selected)?.p;
         const trails=state.demoPlane?new Map([...state.trails,[state.demoPlane.hex,state.demoTrail]]):state.trails;
-        targets(drawing,plane&&!shown.includes(plane)?[...shown.slice(0,199),plane]:shown,trails,state.selected,settings.rotation,range,choose);
+        nodes=targets(drawing,plane&&!shown.includes(plane)?[...shown.slice(0,199),plane]:shown,trails,state.selected,settings.rotation,range,choose);
+        const now=Date.now()/1000;
+        for(const [hex,node] of nodes){
+            const p=node.plane;
+            if(!validFix(p))continue;
+            const old=fixes.get(hex);
+            if(!old||p.position_at>old.fix.position_at+.2){
+                fixes.set(hex,{fix:p,received:now,prior:old?.display});
+            }
+        }
+        for(const hex of fixes.keys())if(!nodes.has(hex))fixes.delete(hex);
+        paint(now);
         identity(live.map(({p})=>p).concat(shown.filter(p=>p.demo)),plane,choose);
         stage.classList.toggle("cc-spotlight",Boolean(plane&&state.kiosk&&state.autoSelected===plane.hex));
         floating(floatingEnabled?plane:null);
     }
     draw();update();
+    function paint(now){
+        for(const [hex,node] of nodes||[]){
+            const item=fixes.get(hex);if(!item)continue;
+            if(node.drawn&&item.display?.age>25&&now-item.received>3)continue;
+            const p=settings.smoothRadar?motion(item.fix,now,item.prior,item.received):{...item.fix,course:item.fix.track||0,age:now-item.fix.position_at};
+            const [x,y,km]=drawing.position(p);
+            if(!Number.isFinite(x)||km>range)continue;
+            item.display=p;
+            const transform="translate("+x.toFixed(2)+" "+y.toFixed(2)+")";
+            const heading="rotate("+Math.round(p.course-settings.rotation)+") scale(.88)";
+            const stale=p.age>25;
+            const key=[transform,heading,stale,p.estimated].join("|");
+            if(node.drawn===key)continue;
+            node.drawn=key;
+            node.marker.setAttribute("transform",transform);
+            node.symbol.setAttribute("transform",heading);
+            node.marker.classList.toggle("radar-stale",stale);
+            if(node.forecast){
+                node.forecast.setAttribute("x2",x);node.forecast.setAttribute("y2",y);
+                node.forecast.setAttribute("visibility",p.estimated?"visible":"hidden");
+            }
+        }
+    }
+    function animate(frame){
+        if(signal.aborted)return;
+        if(!document.hidden&&frame-lastFrame>=42){lastFrame=frame;if(settings.smoothRadar)paint(Date.now()/1000);}
+        frameId=requestAnimationFrame(animate);
+    }
+    frameId=requestAnimationFrame(animate);
+    signal.addEventListener("abort",()=>cancelAnimationFrame(frameId),{once:true});
     const trailsReady=AbortSignal.any([signal,AbortSignal.timeout(4500)]);
     get("/api/radar-trails",trailsReady).then(history=>{
         if(trailsReady.aborted)return;

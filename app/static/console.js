@@ -72,7 +72,8 @@ function trails(aircraft){
         let trail=state.trails.get(p.hex);
         if(!trail){trail=[];state.trails.set(p.hex,trail);}
         const old=trail.at(-1);
-        if(!old||old.lat!==p.lat||old.lon!==p.lon)trail.push({lat:p.lat,lon:p.lon});
+        if(Number.isFinite(p.position_at)&&(!old||p.position_at>(old.position_at??0)+.2)&&
+            (!old||old.lat!==p.lat||old.lon!==p.lon||p.position_at>old.position_at+3))trail.push({...p});
         if(trail.length>18)trail.shift();
     }
     for(const key of state.trails.keys())if(!present.has(key))state.trails.delete(key);

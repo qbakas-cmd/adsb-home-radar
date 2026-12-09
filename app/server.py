@@ -255,6 +255,10 @@ class Handler(BaseHTTPRequestHandler):
                     with closing(connect()) as db:
                         COMMAND_CACHE = (now,{**command_summary.summary(db,collector.TZ,{**status,"mqtt":mqtt.state},now,mode), "config":collector.station})
                 result = {**{k:v for k,v in COMMAND_CACHE[1].items() if k!="config"},"receiver":{**status,"mqtt":mqtt.state}}
+                if mode=="INTERNET":
+                    provider=collector.station.get("provider","adsb-lol")
+                    result["schedule"]={"at":now,"due":collector.quota_deadline(provider),
+                                        "interval":collector.INTERNET.providers[provider].period}
         elif path == "/api/site":
             with closing(connect()) as db:
                 result = operations.site(db)
@@ -373,7 +377,7 @@ class Handler(BaseHTTPRequestHandler):
                         result=intelligence.period_stats(db,now,collector.TZ,days)
                     elif path=="/api/station":
                         result={**intelligence.diagnostics(collector.database_path(mode)),**status,
-                                "mqtt":mqtt.state,"sqlite":"ok","retention_days":collector.RETENTION_DAYS,
+                                "mqtt":mqtt.state,"sqlite":"ok","retention_days":min(30,collector.RETENTION_DAYS or 30) if mode_scope.get()=="INTERNET" else collector.RETENTION_DAYS,
                                 "max_db_mib":collector.MAX_DB_BYTES//1048576}
                         db.execute("SELECT 1 FROM daily LIMIT 1").fetchone()
                     elif path=="/api/antenna-history":

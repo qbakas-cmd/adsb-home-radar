@@ -1,7 +1,7 @@
 import {el,button,section,link,table,control,select,value,date,get,post,chart,state,settings,set,applyTheme} from "./ui.js";
 import {sky,approach,geometry} from "./plots.js";
 import {voices,preview,demo,reconcileQuiet} from "./audio-alerts.js";
-import {installationPanel} from "./setup-wizard.js";
+import {installationPanel,wizard} from "./setup-wizard.js";
 export {radar} from "./command-center.js";
 export {spot,records} from "./visual-views.js";
 export {heatmap} from "./history-map.js";
@@ -87,8 +87,22 @@ export async function diagnostics(root,signal){
     small(cpa,"Prognoza geometryczna zakłada stały kurs i prędkość.");
 }
 export function options(root,signal){
-    const grid=el(root,"div",undefined,"settings-grid");
-    const receiver=section(grid,state.mode==="INTERNET"?"Punkt obserwacji":"Stacja odbiorcza");
+    const grid=el(root,"div",undefined,"settings-center");
+    const navigation=el(grid,"nav",undefined,"settings-nav");navigation.setAttribute("aria-label","Kategorie ustawień");
+    const content=el(grid,"div",undefined,"settings-content");
+    const categories=[];
+    function category(label,icon){
+        const pane=section(content,label);const panel=pane.parentElement;
+        const tab=button(navigation,icon+"  "+label,()=>show(panel));
+        categories.push({panel,tab});return pane;
+    }
+    function show(panel){for(const item of categories){const active=item.panel===panel;item.panel.hidden=!active;item.tab.setAttribute("aria-pressed",active);}}
+    const receiver=category("Stacja i źródła","◉");
+    small(receiver,(state.mode||"LOCAL")+" · "+(state.mode==="INTERNET"?(state.provider?.name||"")+" · "+state.radius+" km":"Własny odbiornik")+" · "+(state.timezone||"UTC"));
+    button(receiver,"Zmień tryb pracy lub źródło",async()=>{try{wizard(await get("/api/setup",signal),{editing:true});}catch{}},"primary");
+    small(receiver,"HYBRID · planowany");
+    const sourceStatus=small(receiver,"Odczyt stanu połączenia…");
+    get("/health",signal).then(report=>sourceStatus.textContent=report.error||"Źródło połączone").catch(()=>sourceStatus.textContent="Stan niedostępny.");
     const station=control(receiver,"Nazwa stacji",{type:"text",value:settings.stationName,action:v=>{set("stationName",v.trim()||"Stacja ADS-B");document.getElementById("command-station-name").textContent=settings.stationName;}});station.maxLength=28;
     if(state.mode!=="INTERNET")control(receiver,"Model odbiornika",{type:"text",value:settings.receiverLabel,action:v=>set("receiverLabel",v.trim()||"Odbiornik ADS-B")}).maxLength=28;
     const coords=el(receiver,"form",undefined,"flow");
@@ -106,16 +120,32 @@ export function options(root,signal){
     };
     const number=(node,label,key,min,max,type)=>control(node,label,{type,value:settings[key],min,max,step:1,action:v=>{set(key,v);applyTheme();reconcileQuiet();}});
     const toggle=(node,label,key)=>control(node,label,{type:"checkbox",value:settings[key],action:v=>{set(key,v);applyTheme();reconcileQuiet();}});
-    const style=section(grid,"Radar i wygląd");
-    number(style,"Obrót radaru °","rotation",0,359);
-    toggle(style,"Etykiety miejscowości","cities");
-    toggle(style,"Ślady samolotów","radarTrails");
-    select(style,"Etykiety samolotów",[["auto","Automatyczne"],["all","Wszystkie, gdy jest miejsce"],["selected","Tylko wybrany"]],settings.radarLabels,v=>set("radarLabels",v));
+    const radar=category("Radar","◎");
+    for(const [label,key] of [["Płynny ruch samolotów","smoothRadar"],["Punkty rzeczywistych pozycji","radarPoints"],["Oznaczenie ostatniego odczytu","radarLast"],["Przewidywany odcinek","radarForecast"],["Animacja wiązki","sweepEnabled"]])toggle(radar,label,key);
+    number(radar,"Długość śladu (punkty)","trailLength",2,18);
+    number(radar,"Intensywność wiązki (%)","sweepIntensity",0,100);
+    number(radar,"Czas obrotu wiązki (s)","sweepPeriod",5,40);
+    number(radar,"Obrót radaru °","rotation",0,359);
+    toggle(radar,"Etykiety miejscowości","cities");
+    toggle(radar,"Ślady samolotów","radarTrails");
+    select(radar,"Etykiety samolotów",[["auto","Automatyczne"],["all","Wszystkie, gdy jest miejsce"],["selected","Tylko wybrany"]],settings.radarLabels,v=>set("radarLabels",v));
+
+    toggle(radar,"Automatycznie prezentuj samoloty na radarze","radarCycle");
+    toggle(radar,"Podkład OpenStreetMap na radarze","radarTiles");
+    const style=category("Wygląd","◐");
+    const themes=[["control","Centrum kontroli"],["beskidy","Beskidy Dynamic"],["night","Night Vision"],["daylight","Daylight"]];
+    const tiles=el(style,"div",undefined,"theme-tiles");
+    for(const [id,label] of themes){
+        const tile=button(tiles,label,()=>{
+            set("theme",id);set("themeSchedule","manual");schedule.value="manual";applyTheme();
+            for(const b of tiles.children)b.setAttribute("aria-pressed",b.dataset.preview===id);
+        });tile.dataset.preview=id;tile.setAttribute("aria-pressed",settings.theme===id);
+    }
+    const change=(key,v)=>{set(key,v);applyTheme();};
+    const schedule=select(style,"Harmonogram",[["legacy","Ustawienie poprzedniej wersji"],["manual","Ręczny"],["hours","Własne godziny"],["solar","Wschód i zachód słońca"]],settings.themeSchedule,v=>change("themeSchedule",v));
+    select(style,"Motyw dzienny",themes,settings.dayTheme,v=>change("dayTheme",v));
+    select(style,"Motyw nocny",themes,settings.nightTheme,v=>change("nightTheme",v));
     toggle(style,"Pokazuj UTC zamiast czasu stacji","clockUtc");
-    toggle(style,"Automatycznie prezentuj samoloty na radarze","radarCycle");
-    toggle(style,"Podkład OpenStreetMap na radarze","radarTiles");
-    select(style,"Motyw",[["control","Centrum kontroli"],["beskidy","Beskidy"],["night","Nocny"]],settings.theme,v=>{set("theme",v);applyTheme();});
-    toggle(style,"Automatyczny motyw nocny","autoNight");
     number(style,"Początek trybu nocnego","nightFrom",0,23);
     number(style,"Koniec trybu nocnego","nightTo",0,23);
     const brightness=control(style,"Jasność nocna",{type:"range",value:settings.nightBrightness,min:20,max:100,step:1});
@@ -125,10 +155,14 @@ export function options(root,signal){
         brightnessValue.textContent=brightness.value+"%";
         applyTheme();
     };
-    const kiosk=section(grid,"Kiosk i wygaszacz");
+    const kiosk=category("Kiosk i wygaszacz","▣");
+    button(kiosk,"Pełny ekran",()=>document.getElementById("fullscreen").click());
+    button(kiosk,"Tryb kioskowy",()=>document.getElementById("kiosk").click());
+    small(kiosk,"Wygaszacz pokazuje zegar i pogodę dla współrzędnych stacji. Panorama pochodzi z katalogu branding.");
     number(kiosk,"Wygaszacz po minutach (0 wyłącza)","idle",0,120);
     toggle(kiosk,"Automatyczny wybór ciekawych samolotów w kiosku","kioskSpotlight");
-    const audio=section(grid,"Dźwięki i alerty");
+    const audio=category("Dźwięki i alerty","♪");
+    button(audio,"Włącz lub wyłącz dźwięk",()=>document.getElementById("sound")?.click());
     number(audio,"Promień alertów (km)","alertsRange",5,400);
     number(audio,"Głośność %","volume",0,100,"range");
     toggle(audio,"Wycisz komunikaty","quiet");
@@ -147,22 +181,28 @@ export function options(root,signal){
         b.dataset.voice=key;
     }
     get("/api/audio",signal).then(found=>{
-        for(const item of samples.children)item.title=found.includes(item.dataset.voice)?"Nagranie lokalne":"Plik niedostępny";
+        for(const item of samples.children){item.disabled=!found.includes(item.dataset.voice);item.title=item.disabled?"Plik niedostępny":"Nagranie lokalne";}
+        if(!found.length)small(audio,"Dodaj prywatne pliki MP3 do katalogu audio określonego przez RADAR_AUDIO_HOST, np. test.mp3.");
         result.textContent=found.length+" / 9 dostępnych nagrań";
     }).catch(()=>{});
-    link(section(grid,"Kolekcja i osiągnięcia"),"Profil i reguły kolekcji","#profile");
-    const retention=section(grid,"Historia i retencja");
-    const retentionStatus=small(retention,"Odczyt konfiguracji…");
-    const integrations=section(grid,"Integracje");
+    const collection=category("Kolekcja i osiągnięcia","☆");
+    link(collection,"Profil, XP, odznaki i reguły kolekcji","#profile");
+    link(collection,"PlaneSpotter i ulubione","#spot");
+    small(collection,"LOCAL i INTERNET mają oddzielne kolekcje, XP i odznaki.");
+    const integrations=category("Integracje","↔");
+    small(integrations,"MQTT Discovery wymaga ustawień RADAR_MQTT_* w .env i ponownego uruchomienia kontenera.");
+    const transfer=category("Dane i kopie","▤");
+    const retentionStatus=small(transfer,"Odczyt konfiguracji…");
     const mqttStatus=small(integrations,"Odczyt MQTT Discovery…");
     get("/api/station",signal).then(report=>{
-        retentionStatus.textContent=(report.retention_days?report.retention_days+" dni":"Bez automatycznego kasowania pozycji")+" · limit "+report.max_db_mib+" MiB"+
+        retentionStatus.textContent=(state.mode||"LOCAL")+" · "+(report.db_bytes?(report.db_bytes/1048576).toFixed(1)+" MiB · ":"")+(report.retention_days?report.retention_days+" dni":"Bez automatycznego kasowania pozycji")+" · limit "+report.max_db_mib+" MiB"+
             (report.positions_paused?" · zapis pozycji wstrzymany":"");
         mqttStatus.textContent="MQTT Discovery · "+report.mqtt;
     }).catch(()=>{retentionStatus.textContent=mqttStatus.textContent="Stan niedostępny."});
-    const transfer=section(grid,"Kopie zapasowe i import");
-    installationPanel(section(grid,"Wersja i konfiguracja instalacji"),signal);
+    installationPanel(transfer,signal,{sourceAction:false});
+    show(categories[0].panel);
     link(transfer,"Eksport historii (JSON)","/api/export");
+    if(state.mode==="INTERNET")return;
     small(transfer,"Zaimportuj eksport LAB JSON albo pakiet z kolekcją i archiwum. Możesz powtórzyć import tego samego pliku.");
     const file=control(transfer,"Plik JSON",{type:"file",value:""});file.accept=".json,application/json";
     const summary=small(transfer,"");summary.setAttribute("role","status");

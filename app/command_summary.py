@@ -14,12 +14,12 @@ def trails(db, aircraft, now=None):
         return {}
     result = {}
     cutoff = int(now)-540
-    for row in db.execute("""SELECT hex,lat,lon FROM positions
+    for row in db.execute("""SELECT hex,lat,lon,bucket,alt_ft,speed_kt FROM positions
         WHERE bucket>=? AND bucket<=? ORDER BY bucket DESC LIMIT 18000""",(cutoff,int(now))):
         if row["hex"] in codes:
             track = result.setdefault(row["hex"],[])
             if len(track)<18:
-                track.append({"lat":row["lat"],"lon":row["lon"]})
+                track.append({"lat":row["lat"],"lon":row["lon"],"bucket":row["bucket"],"alt_baro":row["alt_ft"],"gs":row["speed_kt"]})
     return {hex_code:track[::-1] for hex_code,track in result.items() if track}
 
 

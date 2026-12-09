@@ -51,31 +51,26 @@ export function altitude(plane) {
 export const planePath="M0 -10 L2 -3 L9 1 V4 L2 2 V7 L4 9 V11 L0 10 L-4 11 V9 L-2 7 V2 L-9 4 V1 L-2 -3 Z";
 export function color(plane) {
     if (["7500","7600","7700"].includes(String(plane.squawk))) return "var(--danger)";
-    if (plane.observation_source==="internet") return "#9ad9ff";
+    if (plane.observation_source==="internet") return "var(--internet-plane,#9ad9ff)";
     if ((Number(plane.dbFlags)&1) || plane.military) return "#c3a5fa";
     if (/^(FDX|UPS|CLX|GTI|BCS|BOX|ABW)/.test(plane.flight||"")) return "#80b5ff";
     if (/^(EC|H[0-9]|R22|R44|R66|B06|B47|S76|S92|AW|A109|A139)/.test(plane.t||"")) return "#a0dda6";
     if (plane.alt_baro==="ground" || (altitude(plane)??900)>-1000 && (altitude(plane)??900)<650) return "var(--warning)";
-    return "#ffce68";
+    return "var(--local-plane,#ffce68)";
 }
 function polar(bearing,r) {return [r*Math.sin(bearing*rad),-r*Math.cos(bearing*rad)];}
 
 export function scope(root, site, range, rotate, labels) {
     root.replaceChildren();
     const defs=svg(root,"defs"), gradient=svg(defs,"radialGradient",{id:"scope-fill"});
-    svg(gradient,"stop",{offset:"0%","stop-color":"#103942"});
-    svg(gradient,"stop",{offset:"65%","stop-color":"#052631"});
-    svg(gradient,"stop",{offset:"100%","stop-color":"#02131e"});
-    const beam=svg(defs,"linearGradient",{id:"beam",x1:"0",y1:"1",x2:"1",y2:"0"});
-    svg(beam,"stop",{offset:"0%","stop-color":"#06dfd0","stop-opacity":.08});
-    svg(beam,"stop",{offset:"100%","stop-color":"#17fff1","stop-opacity":.46});
-    const glow=svg(defs,"filter",{id:"beam-halo",x:"-200%",y:"-200%",width:"500%",height:"500%"});
-    svg(glow,"feGaussianBlur",{stdDeviation:3.3});
+    svg(gradient,"stop",{offset:"0%","stop-color":"var(--scope-inner,#103942)"});
+    svg(gradient,"stop",{offset:"65%","stop-color":"var(--scope-middle,#052631)"});
+    svg(gradient,"stop",{offset:"100%","stop-color":"var(--scope-edge,#02131e)"});
     const position=point=>{
         const {km,bearing}=geometry(site,point);
         return [...polar(bearing-rotate,km*240/range),km];
     };
-    svg(root,"circle",{r:249,fill:"#031721",stroke:"#075467",class:"scope-outer"});
+    svg(root,"circle",{r:249,fill:"var(--scope-border,#031721)",stroke:"#075467",class:"scope-outer"});
     svg(root,"circle",{r:240,fill:"url(#scope-fill)",stroke:"#1ad9df","stroke-width":1.05,class:"scope-ring"});
     radarGeography(root,defs,site,range,position,settings.radarTiles);
     const mesh=svg(defs,"pattern",{id:"command-grid",width:19,height:19,patternUnits:"userSpaceOnUse"});
@@ -90,19 +85,18 @@ export function scope(root, site, range, rotate, labels) {
         const degree=i*30, [x,y]=polar(degree-rotate,240);
         svg(root,"line",{x1:0,y1:0,x2:x,y2:y,stroke:"#26bcce","stroke-dasharray":i%3===0?"4 3":"2 5",opacity:i%3===0?.54:.38,"stroke-width":.6});
         const [tx,ty]=polar(degree-rotate,263),cardinal=i%3===0;
-        svg(root,"text",{x:tx,y:ty+5,"text-anchor":"middle",fill:cardinal?"#ffd079":"#c3dce7",
+        svg(root,"text",{x:tx,y:ty+5,"text-anchor":"middle",fill:cardinal?"var(--scope-cardinal,#ffd079)":"var(--scope-text,#c3dce7)",
             "font-size":cardinal?19:12,"font-weight":cardinal?750:500},cardinal?["N","E","S","W"][i/3]:degree);
     }
     for(let i=1;i<=3;i++)
         svg(root,"circle",{r:i*60,fill:"none",stroke:"#269aa8","stroke-width":.72,opacity:.8});
-    const sweep=svg(root,"g",{class:"sweep command-sweep"});
-    svg(sweep,"path",{d:"M0 0 L-105 -216 A240 240 0 0 1 0 -240 Z",fill:"url(#beam)"});
-    svg(sweep,"line",{x1:0,y1:0,x2:0,y2:-240,stroke:"#06ffeb",filter:"url(#beam-halo)","stroke-width":7,opacity:.8});
-    svg(sweep,"line",{x1:0,y1:0,x2:0,y2:-240,stroke:"#38fff1","stroke-width":2.5});
+    const sweep=svg(root,"foreignObject",{x:-240,y:-240,width:480,height:480,
+        class:"soft-sweep-frame","aria-hidden":"true","pointer-events":"none"});
+    const glow=document.createElement("div");glow.className="soft-sweep";sweep.append(glow);
     for(let i=1;i<=4;i++){
         const y=-i*60+17;
-        svg(root,"rect",{x:4,y:y-10,width:54,height:18,rx:9,fill:"#031b28",stroke:"#17a9b5","stroke-width":.6,opacity:.94});
-        svg(root,"text",{x:31,y:y+2,fill:"#e4faff","font-size":11,"text-anchor":"middle"},Math.round(i*range/4)+" km");
+        svg(root,"rect",{x:4,y:y-10,width:54,height:18,rx:9,fill:"var(--scope-pill,#031b28)",stroke:"#17a9b5","stroke-width":.6,opacity:.94});
+        svg(root,"text",{x:31,y:y+2,fill:"var(--scope-text,#e4faff)","font-size":11,"text-anchor":"middle"},Math.round(i*range/4)+" km");
     }
     const used=[];
     if(labels)for(const [name,lat,lon] of cities){
@@ -110,7 +104,7 @@ export function scope(root, site, range, rotate, labels) {
         if(km>range*.9 || km<range*.03 || used.some(([u,v])=>Math.abs(u-x)<54&&Math.abs(v-y)<14))continue;
         used.push([x,y]);
         svg(root,"circle",{cx:x,cy:y,r:2.1,fill:"#b8e4f4",opacity:.78});
-        svg(root,"text",{x:x+6,y:y-2,fill:"#cfedf6","font-size":11,stroke:"#052631","stroke-width":1.5,"paint-order":"stroke"},name);
+        svg(root,"text",{x:x+6,y:y-2,fill:"var(--scope-text,#cfedf6)","font-size":11,stroke:"var(--scope-middle,#052631)","stroke-width":1.5,"paint-order":"stroke"},name);
     }
     svg(root,"circle",{r:15,fill:"none",stroke:"#27ffed","stroke-width":.6,opacity:.24});
     svg(root,"circle",{r:8,fill:"#063b44",stroke:"#1bffea","stroke-width":1.15});
@@ -133,22 +127,41 @@ export function targets(scope, aircraft, trails, active, rotation, range, select
     layer.replaceChildren();
     const entries=[];
     let selectedMarker;
+    const nodes=new Map();
     for(const plane of aircraft){
         const [x,y,km]=position(plane);
         if(km>range)continue;
         const tint=color(plane), selected=active===plane.hex;
-        const track=settings.radarTrails?(trails.get(plane.hex)||[]).slice(-5).map(position).filter(p=>p[2]<=range):[];
-        if(track.length>1){
-            svg(layer,"path",{d:traceD(track),fill:"none",stroke:tint,opacity:selected?.9:.56,
-                "stroke-width":selected?1.55:1.04,"stroke-dasharray":"3 3","stroke-linecap":"round"});
-            svg(layer,"path",{d:traceD(track.slice(-4)),fill:"none",stroke:tint,opacity:selected?.95:.64,
-                "stroke-width":selected?1.58:1.12,"stroke-linecap":"round"});
+        const track=(trails.get(plane.hex)||[]).slice(-settings.trailLength).map(p=>({p,xy:position(p)}))
+            .filter(({xy})=>xy[2]<=range);
+        if(settings.radarTrails&&track.length>1)svg(layer,"polyline",{points:track.map(({xy})=>xy.slice(0,2).join(",")).join(" "),
+            fill:"none",stroke:tint,opacity:selected?.85:.46,"stroke-width":selected?1.4:.85,"pointer-events":"none"});
+        if(settings.radarPoints&&(selected||aircraft.length<=35)){
+            for(const {p,xy:[px,py]} of track){
+                const dot=svg(layer,"circle",{cx:px,cy:py,r:selected?3:2,fill:tint,class:"radar-fix"});
+                const stamp=p.position_at??p.bucket;
+                const precision=p.position_at?"":"okno zapisu · ";
+                const description=[stamp?precision+new Date(stamp*1000).toLocaleTimeString("pl-PL",{timeZone:state.timezone}):"Czas niedostępny",
+                    Number.isFinite(p.alt_baro)?Math.round(p.alt_baro*.3048)+" m":null,
+                    Number.isFinite(p.gs)?Math.round(p.gs*1.852)+" km/h":null,p.type,
+                    p.provider||plane.provider||(plane.observation_source==="internet"?"INTERNET":"LOCAL")].filter(Boolean).join(" · ");
+                svg(dot,"title",{},description);
+                dot.onclick=()=>{
+                    const hint=layer.ownerSVGElement.parentElement.querySelector(".radar-fix-hint");
+                    if(hint){hint.textContent=description;hint.hidden=false;}
+                };
+            }
         }
+        if(settings.radarLast&&Number.isFinite(plane.position_at)&&(selected||aircraft.length<=35))
+            svg(layer,"circle",{cx:x,cy:y,r:6,fill:"none",stroke:tint,opacity:.65,"pointer-events":"none"});
+        const forecast=settings.radarForecast?svg(layer,"line",{x1:x,y1:y,x2:x,y2:y,stroke:tint,
+            "stroke-width":.8,"stroke-dasharray":"2 3","pointer-events":"none",visibility:"hidden"}):null;
         const marker=svg(layer,"g",{transform:"translate("+x+" "+y+")",role:"button",tabindex:0,"data-aircraft":plane.hex,
             "aria-label":plane.flight||plane.hex,style:"cursor:pointer"});
         svg(marker,"circle",{r:selected?15:10.5,fill:selected?"#04222d":"transparent",stroke:selected?"#ffcd68":"transparent","stroke-width":selected?1.35:0});
-        svg(marker,"path",{d:planePath,transform:"rotate("+((Number(plane.track)||0)-rotation)+") scale(.88)",fill:tint,class:"command-plane"});
+        const symbol=svg(marker,"path",{d:planePath,transform:"rotate("+((Number(plane.track)||0)-rotation)+") scale(.88)",fill:tint,class:"command-plane"});
         entries.push({plane,x,y,km,tint,selected});
+        nodes.set(plane.hex,{marker,symbol,forecast,plane});
         if(selected)selectedMarker=marker;
         marker.onclick=()=>select(plane.hex);
         marker.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();select(plane.hex);}};
@@ -156,6 +169,7 @@ export function targets(scope, aircraft, trails, active, rotation, range, select
     if(selectedMarker)layer.append(selectedMarker);
     layer.classList.toggle("dense-targets",entries.length>=100);
     placeLabels(scope,entries);
+    return nodes;
 }
 
 function placeLabels({layer,labelSlots,textWidths},entries){
@@ -176,8 +190,8 @@ function placeLabels({layer,labelSlots,textWidths},entries){
         const {plane,x,y,km,tint,selected}=entry;
         const label=plane.flight||plane.hex.toUpperCase(),distance=km.toFixed(1)+" km";
         const group=svg(layer,"g",{"pointer-events":"none","data-plane-label":plane.hex,visibility:"hidden"});
-        const title=svg(group,"text",{fill:selected?"#ffd171":tint,"font-size":12,"font-weight":750},label);
-        const detail=svg(group,"text",{fill:"#edfaff","font-size":10},distance);
+        const title=svg(group,"text",{fill:selected?"var(--scope-cardinal,#ffd171)":tint,"font-size":12,"font-weight":750},label);
+        const detail=svg(group,"text",{fill:"var(--radar-label-text,#edfaff)","font-size":10},distance);
         function width(node,key){
             if(!textWidths.has(key))textWidths.set(key,node.getComputedTextLength());
             return textWidths.get(key);
@@ -200,7 +214,7 @@ function placeLabels({layer,labelSlots,textWidths},entries){
             const line=svg(group,"line",{x1:x,y1:y,x2:Math.min(lx+w,Math.max(lx,x)),y2:Math.min(ly+h,Math.max(ly,y)),stroke:tint,"stroke-width":.6,opacity:.65});
             group.prepend(line);
         }
-        const background=svg(group,"rect",{x:lx,y:ly,width:w,height:h,rx:4,fill:"#03121b",opacity:.88});
+        const background=svg(group,"rect",{x:lx,y:ly,width:w,height:h,rx:4,fill:"var(--radar-label-bg,#03121b)",opacity:.94});
         group.insertBefore(background,title);
         for(const [text,baseline] of [[title,ly+12],[detail,ly+24]]){text.setAttribute("x",lx+4);text.setAttribute("y",baseline);}
         group.removeAttribute("visibility");

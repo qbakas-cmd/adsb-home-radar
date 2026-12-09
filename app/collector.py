@@ -139,6 +139,8 @@ def ingest(data, now, trim=False, mode="LOCAL"):
         raise ValueError("Invalid aircraft list")
     observed = datetime.fromtimestamp(now, TZ)
     day = observed.date().isoformat()
+    source_time = number(data.get("now"))
+    position_clock = min(now,source_time) if mode=="LOCAL" and source_time is not None and abs(now-source_time)<=60 else now
     rows, positions, snapshot = [], [], []
     for aircraft in raw:
         if not isinstance(aircraft, dict) or aircraft.get("demo") is True:
@@ -162,6 +164,8 @@ def ingest(data, now, trim=False, mode="LOCAL"):
                 item[key] = value[:160]
             elif number(value) is not None:
                 item[key] = value
+        item["position_at"] = round(position_clock-age, 2)
+        item["received_at"] = now
         item["hex"] = hex_code
         item["observation_source"] = origin_key
         if mode=="INTERNET":
