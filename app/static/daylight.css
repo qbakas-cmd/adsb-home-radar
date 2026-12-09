@@ -56,18 +56,18 @@
     --radar-label-bg:#fff;--radar-label-text:#18354b;--local-plane:#8b550c;--internet-plane:#176b9e;
     --sweep-rgb:12 133 145;--sweep-theme:.55;
 }
-[data-theme=daylight] :is(.workspace,.cc-composition,.command-mast,.rail,body.app-fullscreen .rail,#main-rail,.setup-frame,.saver-console) {
+[data-theme=daylight] :is(.workspace,.cc-composition,.command-mast,.rail,body.app-fullscreen .rail,#main-rail,.setup-frame) {
     background:var(--bg);color:var(--text);border-color:var(--line)
 }
-[data-theme=daylight] :is(.cc-tile,.cc-aircraft,.cc-footer,.panel,dialog,.cc-flight-route,.cc-record,.cc-value,.command-preference-menu,.setup-card,.saver-card,.saver-weather) {
+[data-theme=daylight] :is(.cc-tile,.cc-aircraft,.cc-footer,.panel,dialog,.cc-flight-route,.cc-record,.cc-value,.command-preference-menu,.setup-card) {
     background:var(--surface);color:var(--text);border-color:var(--line);box-shadow:0 4px 14px #18354b12
 }
 [data-theme=daylight] :is(.cc-tile,.cc-aircraft,.cc-footer)::before {display:none}
-[data-theme=daylight] :is(.command-wordmark strong,.command-station strong,.command-clock time,.rail nav a,.cc-aircraft-mast h2,.airline-badge,.saver-brand,.saver-time time) {
+[data-theme=daylight] :is(.command-wordmark strong,.command-station strong,.command-clock time,.rail nav a,.cc-aircraft-mast h2,.airline-badge) {
     color:var(--text);text-shadow:none
 }
-[data-theme=daylight] :is(.command-wordmark small,.command-station small,.command-clock small,.rail-foot span,.cc-footer-values small,.cc-activity-times,.saver-card p,.saver-card h3,.saver-time p,.saver-brand p) {color:var(--muted)}
-[data-theme=daylight] :is(.command-wordmark em,.cc-count.is-amber,.cc-footer-values strong,.saver-detections strong) {color:var(--warning)}
+[data-theme=daylight] :is(.command-wordmark small,.command-station small,.command-clock small,.rail-foot span,.cc-footer-values small,.cc-activity-times p h3 p) {color:var(--muted)}
+[data-theme=daylight] :is(.command-wordmark em,.cc-count.is-amber,.cc-footer-values strong) {color:var(--warning)}
 [data-theme=daylight] :is(.command-plane,.scope-ring,.scope-outer,.rail nav a .icon) {filter:none}
 [data-theme=daylight] .scope-tiles {opacity:.63;filter:saturate(.64)}
 [data-theme=daylight] .scope-land {fill:#b5cfba;stroke:#75958c}
@@ -75,7 +75,7 @@
 [data-theme=daylight] .scope-borders {stroke:#5f8c91}
 [data-theme=daylight] .rail nav a[aria-current=page] {background:#d6eeef;color:var(--text);box-shadow:none;border-color:var(--accent)}
 [data-theme=daylight] :is(button,input,select,.button,.cc-aircraft-actions button):where(:not(.traffic-hit)) {background:var(--surface2);color:var(--text);border-color:var(--line);box-shadow:none}
-[data-theme=daylight] :is(.cc-provider,.cc-position-source,.cc-count,.cc-volume strong,.cc-aircraft-metric strong,.saver-card strong,.command-icon) {color:var(--accent)}
+[data-theme=daylight] :is(.cc-provider,.cc-position-source,.cc-count,.cc-volume strong,.cc-aircraft-metric strong strong,.command-icon) {color:var(--accent)}
 [data-theme=daylight] .command-scenery {opacity:.22}
 [data-theme=daylight] .cc-activity-bars {fill:#168e94;filter:none}
 [data-theme=daylight] .cc-traffic-tooltip {background:var(--surface);color:var(--text)}
@@ -133,3 +133,13 @@
 @media(max-width:670px){.settings-center{grid-template-columns:minmax(0,1fr)}}
 [data-theme=daylight] #screen>.heading p{color:var(--muted)}
 .dense-targets .radar-stale:not([aria-pressed=true]) >circle:first-child{stroke-width:.35}
+.station-groups {max-width:1080px}
+.station-coordinates {grid-column:1/-1;max-width:580px;width:100%}
+.station-coordinates form {display:grid;gap:7px}
+.station-coordinates input[type=number] {width:15ch;font-variant-numeric:tabular-nums}
+.station-groups .settings-group > button {margin:8px 0}
+[data-theme=daylight] .cc-route-airport strong {color:#135b63}
+[data-theme=daylight] :is(.cc-route-airport span,.flight-hero-summary h2,.flight-hero-readings strong) {color:var(--text)}
+[data-theme=daylight] :is(.cc-route-airport small,.flight-hero-summary p,.flight-hero-readings span,.flight-wind,.flight-thermometer) {color:var(--muted)}
+[data-theme=daylight] .flight-hero-readings>div {background:var(--surface2);border-color:var(--line)}
+[data-theme=daylight] :is(th,td) {border-color:var(--line);color:var(--text)}

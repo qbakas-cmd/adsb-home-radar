@@ -8,7 +8,7 @@ import operations
 from internet_sources import options, selection
 from receiver_sources import DISCOVERY, PLANNED, LocalSource, discover, feed_url
 
-VERSION = "0.9.6.2-beta"
+VERSION = "0.9.7-beta"
 THEMES = {"control","beskidy","night","daylight"}
 
 

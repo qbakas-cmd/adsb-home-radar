@@ -10,7 +10,7 @@ export const isQuiet=()=>settings.quiet || settings.quietSchedule && timeWindow(
 
 function play(key){
     return new Promise((resolve,reject)=>{
-        const audio=new Audio("/audio/"+key+".mp3");
+        const audio=new Audio("/audio/"+(settings.audioLanguage==="en"?"en/":"")+key+".mp3");
         voice=audio;
         audio.volume=Math.min(1,Math.max(0,settings.volume/100));
         const timer=setTimeout(()=>{audio.pause();finish(Error("Przekroczono czas odtwarzania"));},20000);

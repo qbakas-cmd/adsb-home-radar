@@ -1,3 +1,4 @@
+import {getLanguage,setLanguage,message} from "./i18n.js";
 import {el,button,section,link,table,control,select,value,date,get,post,chart,state,settings,set,applyTheme} from "./ui.js";
 import {sky,approach,geometry,svg} from "./plots.js";
 import {voices,preview,demo,reconcileQuiet} from "./audio-alerts.js";
@@ -107,9 +108,14 @@ export function options(root,signal){
     small(receiver,"HYBRID · planowany");
     const sourceStatus=small(receiver,"Odczyt stanu połączenia…");
     get("/health",signal).then(report=>sourceStatus.textContent=report.error||"Źródło połączone").catch(()=>sourceStatus.textContent="Stan niedostępny.");
-    const station=control(receiver,"Nazwa stacji",{type:"text",value:settings.stationName,action:v=>{set("stationName",v.trim()||"Stacja ADS-B");document.getElementById("command-station-name").textContent=settings.stationName;}});station.maxLength=28;
-    if(state.mode!=="INTERNET")control(receiver,"Model odbiornika",{type:"text",value:settings.receiverLabel,action:v=>set("receiverLabel",v.trim()||"Odbiornik ADS-B")}).maxLength=28;
-    const coords=el(receiver,"form",undefined,"flow");
+    const groupsStation=el(receiver,"div",undefined,"settings-groups station-groups");
+    const modeCard=el(groupsStation,"section",undefined,"settings-group");el(modeCard,"h3","Tryb pracy i status");
+    for(const node of [...receiver.children])if(node!==groupsStation)modeCard.append(node);
+    const infoCard=el(groupsStation,"section",undefined,"settings-group");el(infoCard,"h3","Dane stacji");
+    const station=control(infoCard,"Nazwa stacji",{type:"text",value:settings.stationName,action:v=>{set("stationName",v.trim()||"Stacja ADS-B");document.getElementById("command-station-name").textContent=settings.stationName;}});station.maxLength=28;
+    if(state.mode!=="INTERNET")control(infoCard,"Model odbiornika",{type:"text",value:settings.receiverLabel,action:v=>set("receiverLabel",v.trim()||"Odbiornik ADS-B")}).maxLength=28;
+    const coordinates=el(groupsStation,"section",undefined,"settings-group station-coordinates");el(coordinates,"h3","Położenie odbiornika");
+    const coords=el(coordinates,"form",undefined,"flow");
     if(state.mode==="INTERNET"){coords.hidden=true;small(receiver,"Lokalizację, dostawcę i obszar zmienisz przez „Zmień tryb pracy lub źródło”.");}
     const lat=control(coords,"Szerokość geograficzna",{value:state.site.lat,min:-90,max:90,step:"any"});
     const lon=control(coords,"Długość geograficzna",{value:state.site.lon,min:-180,max:180,step:"any"});
@@ -150,7 +156,7 @@ export function options(root,signal){
     toggle(map,"Etykiety miejscowości","cities");
     toggle(map,"Podkład OpenStreetMap","radarTiles");
 
-    const style=category("Wygląd","◐");
+    const style=category("Wygląd i język","◐");
     const themes=[["control","Centrum kontroli"],["beskidy","Beskidy Dynamic"],["night","Night Vision"],["daylight","Daylight"]];
     const tiles=el(style,"div",undefined,"theme-tiles");
     for(const [id,label] of themes){
@@ -163,7 +169,11 @@ export function options(root,signal){
     const schedule=select(style,"Harmonogram",[["legacy","Ustawienie poprzedniej wersji"],["manual","Ręczny"],["hours","Własne godziny"],["solar","Wschód i zachód słońca"]],settings.themeSchedule,v=>change("themeSchedule",v));
     select(style,"Motyw dzienny",themes,settings.dayTheme,v=>change("dayTheme",v));
     select(style,"Motyw nocny",themes,settings.nightTheme,v=>change("nightTheme",v));
-    toggle(style,"Pokazuj UTC zamiast czasu stacji","clockUtc");
+    const region=el(style,"section",undefined,"settings-group");el(region,"h3","Język i region");
+    select(region,"Język interfejsu",[["pl","Polski"],["en","English"]],getLanguage(),v=>{setLanguage(v);location.reload();});
+    select(region,"Jednostki",[["metric","Metryczne"],["aviation","Lotnicze"]],state.units,v=>{set("unitsOverride",v);state.units=v;});
+    select(region,"Format zegara",[["24","24 h"],["12","12 h"]],settings.clockFormat,v=>set("clockFormat",v));
+    toggle(region,"Pokazuj UTC zamiast czasu stacji","clockUtc");
     number(style,"Początek trybu nocnego","nightFrom",0,23);
     number(style,"Koniec trybu nocnego","nightTo",0,23);
     const brightness=control(style,"Jasność nocna",{type:"range",value:settings.nightBrightness,min:20,max:100,step:1});
@@ -202,13 +212,22 @@ export function options(root,signal){
         });
         b.dataset.voice=key;b.disabled=true;
     }
-    get("/api/audio",signal).then(found=>{
+    select(recordings,"Język nagrań",[["pl","Polski"],["en","English"]],settings.audioLanguage,v=>{set("audioLanguage",v);loadAudio();});
+    function loadAudio(){
+    for(const item of samples.children)item.disabled=true;
+    const lang=settings.audioLanguage;
+    get("/api/audio?lang="+lang,signal).then(found=>{
+        if(lang!==settings.audioLanguage)return;
         for(const item of samples.children){item.disabled=!found.includes(item.dataset.voice);item.title=item.disabled?"Plik niedostępny":"Nagranie lokalne";
             item.textContent=voices[item.dataset.voice]+(item.disabled?" · brak pliku":" · odtwórz");}
-        if(!found.length)small(recordings,"Ustaw RADAR_AUDIO_HOST=/opt/adsb/audio w .env istniejącej instalacji. Kontener musi móc odczytać MP3 jako UID 10001.");
-        result.textContent=found.length+" / 9 dostępnych nagrań";
+        if(!found.length&&lang==="en")result.textContent=message("Brak angielskiego pakietu. Użyj pakietu polskiego.");
+        else if(!found.length)small(recordings,"Ustaw RADAR_AUDIO_HOST=/opt/adsb/audio w .env istniejącej instalacji. Kontener musi móc odczytać MP3 jako UID 10001.");
+        if(found.length||lang==="pl")result.textContent=found.length+" / 9 dostępnych nagrań";
     }).catch(()=>{});
+    }
+    loadAudio();
     const kiosk=category("Kiosk i wygaszacz","▣");
+    button(kiosk,"Włącz wygaszacz teraz",()=>state.previewSaver?.());
     button(kiosk,"Pełny ekran",()=>document.getElementById("fullscreen").click());
     button(kiosk,"Tryb kioskowy",()=>document.getElementById("kiosk").click());
     small(kiosk,"Wygaszacz pokazuje zegar i pogodę dla współrzędnych stacji. Panorama pochodzi z katalogu branding.");

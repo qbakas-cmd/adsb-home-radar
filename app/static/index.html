@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#020c15">
-<title>IKAR1090 · Beta 0.9.6.2</title>
+<title>IKAR1090 · Beta 0.9.7</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/static/console.css">
 <link rel="stylesheet" href="/static/visual.css">
@@ -30,7 +30,7 @@
             </g>
             <circle cx="32" cy="33" r="3" fill="currentColor"/>
         </svg>
-        <span class="command-wordmark"><strong>IKAR<em>1090</em></strong><small>DOMOWA STACJA OBSERWACJI LOTNICZEJ</small></span>
+        <span class="command-wordmark"><strong>IKAR<em>1090</em></strong><small data-i18n="saver.subtitle">DOMOWA STACJA OBSERWACJI LOTNICZEJ</small></span>
     </a>
     <div class="command-header-tools">
         <button id="nav-toggle" class="quiet-button" type="button" aria-controls="navigation" aria-expanded="false">☰ Menu</button>
@@ -57,35 +57,33 @@
     <aside class="rail" id="main-rail" aria-label="Nawigacja główna">
         <button id="nav-close" class="quiet-button" type="button" aria-label="Zwiń menu">×</button>
         <nav id="navigation"></nav>
-        <div class="rail-foot"><span>IKAR1090</span><strong>Beta 0.9.6.2</strong></div>
+        <div class="rail-foot"><span>IKAR1090</span><strong>Beta 0.9.7</strong></div>
     </aside>
     <div class="workspace"><main id="screen" tabindex="-1"></main></div>
 </div>
 <button id="exit-kiosk" class="quiet-button" type="button" hidden>Opuść kiosk · Esc</button>
 <aside id="notification" role="status" hidden></aside>
 <div id="saver" hidden role="dialog" aria-modal="true" aria-labelledby="saver-title">
-    <div class="saver-panorama" aria-hidden="true"></div>
-    <div class="saver-scope" aria-hidden="true"></div>
     <section class="saver-console">
-        <header class="saver-brand"><img src="/static/radar-icon.svg" alt="" width="42" height="42">
-            <div><h2 id="saver-title">IKAR1090</h2><small>Domowa stacja obserwacji lotniczej</small><p id="saver-station"></p></div>
+        <header class="saver-brand">
+            <div><h2 id="saver-title">IKAR1090</h2><small data-i18n="saver.subtitle">Domowa stacja obserwacji lotniczej</small><p id="saver-station"></p></div>
         </header>
         <div class="saver-time"><time id="saver-clock"></time><p id="saver-date"></p></div>
         <div class="saver-telemetry">
             <article class="saver-card saver-detections">
-                <h3>Samoloty wykryte dziś</h3>
+                <h3 data-i18n="saver.detected">Samoloty wykryte dziś</h3>
                 <strong id="saver-count">—</strong>
-                <p id="saver-count-note">Unikalne egzemplarze · dzień stacji</p>
+                <p id="saver-count-note" data-i18n="saver.countNote">Unikalne egzemplarze · dzień stacji</p>
             </article>
             <article class="saver-card saver-weather">
-                <h3>Pogoda w okolicy radaru</h3>
+                <h3 data-i18n="saver.weather">Pogoda w okolicy radaru</h3>
                 <div class="saver-weather-reading"><svg id="saver-weather-icon" viewBox="0 0 32 32" width="38" height="38" aria-hidden="true"></svg>
                     <strong id="saver-temperature">—</strong></div>
-                <p id="saver-weather-note">Oczekiwanie na dane</p>
+                <p id="saver-weather-note" data-i18n="saver.wait">Oczekiwanie na dane</p>
                 <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>
             </article>
         </div>
-        <footer><button id="wake" type="button">Wróć do stacji</button></footer>
+        <footer><button id="wake" data-i18n="saver.wake" type="button">Wróć do stacji</button></footer>
     </section>
 </div>
 <script type="module" src="/static/console.js"></script>

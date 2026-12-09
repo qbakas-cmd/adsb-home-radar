@@ -1,12 +1,15 @@
+import {locale} from "./i18n.js";
 import {get,date,el,button,link} from "./ui.js";
 
-const regions=new Intl.DisplayNames(["pl"],{type:"region",fallback:"none"});
+const regions=new Map();
 export const routeLabels={confirmed:"Potwierdzona trasa",probable:"Trasa prawdopodobna",
     unverified:"Trasa niezweryfikowana",conflict:"Niezgodność danych",unavailable:"Brak danych o trasie"};
 export const observationKey=plane=>[plane?.hex,plane?.route_session,(plane?.flight||"").trim().toUpperCase()].join("|");
 export function countryLabel(airport){
     const code=String(airport.country_code??"").toUpperCase();
-    return /^[A-Z]{2}$/.test(code)?regions.of(code):null;
+    if(!/^[A-Z]{2}$/.test(code))return null;
+    if(!regions.has(locale()))regions.set(locale(),new Intl.DisplayNames([locale()],{type:"region",fallback:"none"}));
+    return regions.get(locale()).of(code);
 }
 export function flightRoute(plane,signal){
     if(!plane?.hex||!plane?.route_session||!plane?.flight?.trim())return Promise.resolve(null);

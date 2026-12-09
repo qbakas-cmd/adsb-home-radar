@@ -1,7 +1,8 @@
 import {$,get,settings,state} from "./ui.js";
+import {date as formatDate,number,t,translatePage} from "./i18n.js";
 import {svg} from "./plots.js";
 
-const number=new Intl.NumberFormat("pl-PL",{maximumFractionDigits:0});
+
 const weatherFields="temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m,is_day";
 const skyPaths={
     sun:"M16 9a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M16 2v3m0 22v3M2 16h3m22 0h3M6 6l2 2m16 16 2 2M6 26l2-2M24 8l2-2",
@@ -12,13 +13,13 @@ const skyPaths={
     fog:"M7 25h18M10 29h12"
 };
 function describe(code,daylight){
-    if(code===0)return ["Bezchmurnie",daylight?"sun":"moon"];
-    if(code<=3)return [code===3?"Pochmurno":"Częściowe zachmurzenie","cloud"];
-    if(code===45||code===48)return ["Mgła","fog"];
-    if(code>=95)return ["Burza","rain"];
-    if((code>=71&&code<=77)||code===85||code===86)return ["Śnieg","snow"];
-    if(code>=51&&code<=82)return [code<60?"Mżawka":"Deszcz","rain"];
-    return ["Brak opisu warunków","cloud"];
+    if(code===0)return [t("weather.clear"),daylight?"sun":"moon"];
+    if(code<=3)return [code===3?t("weather.overcast"):t("weather.partial"),"cloud"];
+    if(code===45||code===48)return [t("weather.fog"),"fog"];
+    if(code>=95)return [t("weather.storm"),"rain"];
+    if((code>=71&&code<=77)||code===85||code===86)return [t("weather.snow"),"snow"];
+    if(code>=51&&code<=82)return [code<60?t("weather.drizzle"):t("weather.rain"),"rain"];
+    return [t("weather.unknown"),"cloud"];
 }
 
 export function screensaver(){
@@ -27,21 +28,22 @@ export function screensaver(){
     const temperature=$("saver-temperature"),weatherNote=$("saver-weather-note"),icon=$("saver-weather-icon");
     let active=Date.now(), controller, priorFocus, nextStation=0, stationDay, stationDate;
     let weatherKey="", weather=null, nextWeather=0, weatherPending=false;
-    let zone,clock,date;
+    let driftPhase=-1;
+    const group=overlay.querySelector(".saver-console");
 
     function renderWeather(now){
         icon.replaceChildren();
         const valid=weather&&now-weather.at<3600000?weather.current:null;
         if(!valid){
             temperature.textContent="—";
-            weatherNote.textContent=weatherPending?"Pobieranie pogody…":"Pogoda niedostępna";
+            weatherNote.textContent=weatherPending?t("saver.loading"):t("saver.unavailable");
             return;
         }
-        temperature.textContent=number.format(valid.temperature_2m)+" °C";
+        temperature.textContent=number(valid.temperature_2m)+" °C";
         const [label,shape]=describe(valid.weather_code,Boolean(valid.is_day));
-        const wind=Number.isFinite(valid.wind_speed_10m)?" · wiatr "+number.format(valid.wind_speed_10m)+" km/h":"";
-        const humidity=Number.isFinite(valid.relative_humidity_2m)?" · wilg. "+number.format(valid.relative_humidity_2m)+"%":"";
-        weatherNote.textContent=label+wind+humidity+(weather.stale?" · ostatni odczyt":"");
+        const wind=Number.isFinite(valid.wind_speed_10m)?" · "+t("saver.wind")+" "+number(valid.wind_speed_10m)+" km/h":"";
+        const humidity=Number.isFinite(valid.relative_humidity_2m)?" · "+t("saver.humidity")+" "+number(valid.relative_humidity_2m)+"%":"";
+        weatherNote.textContent=label+wind+humidity+(weather.stale?" · "+t("saver.last"):"");
         const d=skyPaths[shape]+(["rain","snow","fog"].includes(shape)?" "+skyPaths.cloud:"");
         svg(icon,"path",{d,fill:"none",stroke:"currentColor","stroke-width":1.7,"stroke-linecap":"round"});
     }
@@ -49,7 +51,7 @@ export function screensaver(){
     async function updateWeather(location,signal,now){
         if(!location){
             weather=null;weatherKey="";nextWeather=0;renderWeather(now);
-            weatherNote.textContent="Ustaw lokalizację stacji";
+            weatherNote.textContent=t("saver.location");
             return;
         }
         const key=location.lat+","+location.lon;
@@ -79,12 +81,12 @@ export function screensaver(){
             signal.throwIfAborted();
             stationDate=new Intl.DateTimeFormat("sv-SE",{timeZone:report.timezone});
             stationDay=report.day;
-            count.textContent=number.format(report.detected);
-            countNote.textContent="Unikalne egzemplarze · dzień stacji";
+            count.textContent=number(report.detected);
+            countNote.textContent=t("saver.countNote");
             await updateWeather(report.weather_location,signal,now);
         }catch{
             if(!signal.aborted){
-                count.textContent="—";countNote.textContent="Dane stacji niedostępne";
+                count.textContent="—";countNote.textContent=t("saver.stationError");
                 renderWeather(Date.now());
             }
         }
@@ -107,24 +109,28 @@ export function screensaver(){
     document.addEventListener("pointermove",wake,{passive:true});
     document.addEventListener("pointerdown",()=>active=Date.now(),{passive:true});
 
-    return {tick(now){
+    function show(timestamp){
+        controller=new AbortController();priorFocus=document.activeElement;nextStation=0;
+        $("saver-station").textContent=settings.stationName;
+        if(stationDate?.format(timestamp)!==stationDay)count.textContent="—";
+        translatePage(overlay);renderWeather(timestamp);
+        overlay.hidden=false;wakeButton.focus({preventScroll:true});
+    }
+    return {preview(){if(overlay.hidden)show(Date.now());this.tick(new Date());},tick(now){
         const timestamp=now.getTime();
         if(overlay.hidden){
             if(settings.idle<=0||timestamp-active<settings.idle*60000||!$("notification").hidden)return;
-            controller=new AbortController();priorFocus=document.activeElement;nextStation=0;
-            $("saver-station").textContent=settings.stationName;
-            if(stationDate?.format(now)!==stationDay)count.textContent="—";
-            renderWeather(timestamp);
-            overlay.hidden=false;wakeButton.focus({preventScroll:true});
+            show(timestamp);
         }
-        const timezone=settings.clockUtc?"UTC":state.timezone;
-        if(!clock||timezone!==zone){
-            zone=timezone;
-            clock=new Intl.DateTimeFormat("pl-PL",{hour:"2-digit",minute:"2-digit",timeZone:zone});
-            date=new Intl.DateTimeFormat("pl-PL",{dateStyle:"full",timeZone:zone});
+        const timeZone=settings.clockUtc?"UTC":state.timezone;
+        $("saver-clock").textContent=formatDate(now,{hour:"2-digit",minute:"2-digit",hour12:settings.clockFormat==="12",timeZone});
+        $("saver-date").textContent=formatDate(now,{dateStyle:"full",timeZone});
+        const phase=Math.floor(timestamp/60000)%9;
+        if(phase!==driftPhase){
+            driftPhase=phase;
+            group.style.setProperty("--idle-x",((phase%3)-1)*2+"vw");
+            group.style.setProperty("--idle-y",(Math.floor(phase/3)-1)*2+"vh");
         }
-        $("saver-clock").textContent=clock.format(now);
-        $("saver-date").textContent=date.format(now);
         if(stationDate&&stationDate.format(now)!==stationDay&&count.textContent!=="—"){
             count.textContent="—";nextStation=0;
         }

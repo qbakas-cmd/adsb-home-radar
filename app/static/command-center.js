@@ -1,3 +1,4 @@
+import {message} from "./i18n.js";
 import {el,button,link,chart,value,get,state,settings,set,select,favorite} from "./ui.js";
 import {scope,targets,geometry,altitude,color,svg,planePath,directions} from "./plots.js";
 import {identify,airlineBadge,photo} from "./airframes.js";
@@ -33,7 +34,7 @@ function action(root,label,name,run,cls){
 }
 const integer=new Intl.NumberFormat("pl-PL");
 const count=v=>Number.isFinite(v)?integer.format(v):"—";
-const km=v=>Number.isFinite(v)?v.toFixed(1)+" km":"—";
+const km=aircraftDistance;
 const record=(root,name,label)=>{
     const row=el(root,"div",undefined,"cc-record");icon(row,name);el(row,"span",label);
     return el(row,"strong","—");
@@ -169,8 +170,8 @@ function telemetry(root,footer,signal){
             const connection=payload.source_state;
             const labels={first:"Oczekiwanie na pierwszą migawkę",online:"Dostawca online",empty:"Migawka bez samolotów",
                 stale:"Nieaktualne pozycje",quota:"Ograniczenie API",connection:"Błąd połączenia",write:"Błąd zapisu danych"};
-            receiver.heading.textContent=internet?(labels[connection]||"Stan nieznany"):
-                (payload.receiver.error?"Brak sygnału":"Odbiornik online");
+            receiver.heading.textContent=message(internet?(labels[connection]||"Stan nieznany"):
+                (payload.receiver.error?"Brak sygnału":"Odbiornik online"));
             receiver.heading.title=payload.receiver.error||"";
             if(timing)timing.title=receiver.heading.title;
             sourceDetail.textContent=internet?(connection==="first"?"Próba zgodna z harmonogramem dostawcy":(["online","empty","stale"].includes(connection)?"":payload.receiver.error||"")):
@@ -180,8 +181,8 @@ function telemetry(root,footer,signal){
                 ?(internet?"Pobrano · ":"Ostatni zapis · ")+new Date(payload.receiver.last_success*1000).toLocaleTimeString("pl-PL",{timeStyle:"short",timeZone:payload.traffic_timezone})
                 :"Oczekiwanie na zapis";
             todayCount.textContent=count(payload.detected);
-            highest.textContent=value(payload.highest,.3048,"m");
-            fastest.textContent=value(payload.fastest,1.852,"km/h");
+            highest.textContent=aircraftAltitude(payload.highest);
+            fastest.textContent=aircraftSpeed(payload.fastest);
             closest.textContent=km(payload.closest);
             limit.textContent=internet?km(state.radius):km(payload.range);
             rangeQuality.textContent=internet?"INTERNET · ODbL 1.0":payload.range==null?"":({suspect:"Podejrzana pozycja",consistent:"Spójny ślad",unknown:"Bez weryfikacji"})[payload.range_quality]||"";
@@ -197,9 +198,9 @@ function telemetry(root,footer,signal){
     signal.addEventListener("abort",()=>clearInterval(timer),{once:true});
     return qty=>{
         active.textContent=state.connected||state.snapshotStale?count(qty):"—";
-        traffic.heading.textContent=state.snapshotStale?"Ostatnia migawka":"Ruch na żywo";
+        traffic.heading.textContent=message(state.snapshotStale?"Ostatnia migawka":"Ruch na żywo");
         if(state.connected!==undefined){
-            if(!internet)receiver.heading.textContent=state.connected?"Odbiornik online":"Brak sygnału";
+            if(!internet)receiver.heading.textContent=message(state.connected?"Odbiornik online":"Brak sygnału");
             if(!internet)light.classList.toggle("connected",Boolean(state.connected));
         }else if(!known)receiver.heading.textContent="Łączenie z odbiornikiem";
     };
@@ -224,7 +225,7 @@ function routePanel(root,signal){
     function render(report,plane){
         content.replaceChildren();foot.replaceChildren();
         const status=report?.status||"unavailable";
-        title.textContent=routeLabels[status];
+        title.textContent=message(routeLabels[status]);
         panel.classList.toggle("cc-route-warning",status==="conflict");
         if(report?.route){
             const row=el(content,"div",undefined,"cc-route-airports");

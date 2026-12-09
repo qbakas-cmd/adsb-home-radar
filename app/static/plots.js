@@ -1,3 +1,4 @@
+import {aircraftDistance} from "./units.js";
 import {state,settings} from "./ui.js";
 import {radarGeography} from "./command-map.js";
 const NS = "http://www.w3.org/2000/svg";
@@ -93,23 +94,26 @@ export function scope(root, site, range, rotate, labels) {
     const sweep=svg(root,"foreignObject",{x:-240,y:-240,width:480,height:480,
         class:"soft-sweep-frame","aria-hidden":"true","pointer-events":"none"});
     const glow=document.createElement("div");glow.className="soft-sweep";sweep.append(glow);
+    const obstacles=[];
     for(let i=1;i<=4;i++){
-        const y=-i*60+17;
+        const y=-i*60+17;obstacles.push([3,y-11,59,y+9]);
         svg(root,"rect",{x:4,y:y-10,width:54,height:18,rx:9,fill:"var(--scope-pill,#031b28)",stroke:"#17a9b5","stroke-width":.6,opacity:.94});
-        svg(root,"text",{x:31,y:y+2,fill:"var(--scope-text,#e4faff)","font-size":11,"text-anchor":"middle"},Math.round(i*range/4)+" km");
+        svg(root,"text",{x:31,y:y+2,fill:"var(--scope-text,#e4faff)","font-size":11,"text-anchor":"middle"},aircraftDistance(i*range/4));
     }
     const used=[];
     if(labels)for(const [name,lat,lon] of cities){
         const [x,y,km]=position({lat,lon});
         if(km>range*.9 || km<range*.03 || used.some(([u,v])=>Math.abs(u-x)<54&&Math.abs(v-y)<14))continue;
-        used.push([x,y]);
+        const box=[x+4,y-15,x+Math.min(105,name.length*6+8),y+2];
+        if(obstacles.some(o=>box[0]<o[2]&&box[2]>o[0]&&box[1]<o[3]&&box[3]>o[1]))continue;
+        used.push([x,y]);obstacles.push(box);
         svg(root,"circle",{cx:x,cy:y,r:2.1,fill:"#b8e4f4",opacity:.78});
         svg(root,"text",{x:x+6,y:y-2,fill:"var(--scope-text,#cfedf6)","font-size":11,stroke:"var(--scope-middle,#052631)","stroke-width":1.5,"paint-order":"stroke"},name);
     }
     svg(root,"circle",{r:15,fill:"none",stroke:"#27ffed","stroke-width":.6,opacity:.24});
     svg(root,"circle",{r:8,fill:"#063b44",stroke:"#1bffea","stroke-width":1.15});
     svg(root,"circle",{r:3.6,fill:"#4dfff0"});
-    return {position, layer:svg(root,"g"), labelSlots:new Map(), textWidths:new Map()};
+    return {position, obstacles, layer:svg(root,"g"), labelSlots:new Map(), textWidths:new Map()};
 }
 
 function traceD(points){
@@ -137,8 +141,11 @@ export function targets(scope, aircraft, trails, active, rotation, range, select
         if(settings.radarTrails&&track.length>1)svg(layer,"polyline",{points:track.map(({xy})=>xy.slice(0,2).join(",")).join(" "),
             fill:"none",stroke:tint,opacity:selected?.85:.46,"stroke-width":selected?1.4:.85,"pointer-events":"none"});
         if(settings.radarPoints&&(selected||aircraft.length<=35)){
+            let previous;
             for(const {p,xy:[px,py]} of track){
-                const dot=svg(layer,"circle",{cx:px,cy:py,r:selected?3:2,fill:tint,class:"radar-fix"});
+                if(previous&&Math.hypot(px-previous[0],py-previous[1])<3)continue;
+                previous=[px,py];
+                const dot=svg(layer,"circle",{cx:px,cy:py,r:selected?2:1.35,fill:tint,class:"radar-fix"});
                 const stamp=p.position_at??p.bucket;
                 const precision=p.position_at?"":"okno zapisu · ";
                 const description=[stamp?precision+new Date(stamp*1000).toLocaleTimeString("pl-PL",{timeZone:state.timezone}):"Czas niedostępny",
@@ -172,7 +179,7 @@ export function targets(scope, aircraft, trails, active, rotation, range, select
     return nodes;
 }
 
-function placeLabels({layer,labelSlots,textWidths},entries){
+function placeLabels({layer,labelSlots,textWidths,obstacles},entries){
     if(textWidths.size>512)textWidths.clear();
     const priority=({plane,selected})=>selected?4:
         ["7500","7600","7700"].includes(String(plane.squawk))?3:
@@ -183,12 +190,13 @@ function placeLabels({layer,labelSlots,textWidths},entries){
         .sort((a,b)=>priority(b)-priority(a)||Number(labelSlots.has(b.plane.hex))-Number(labelSlots.has(a.plane.hex))||a.plane.hex.localeCompare(b.plane.hex));
     const auto=settings.radarLabels!=="all", max=auto?36:ordered.length;
     const occupied=entries.map(({x,y,selected})=>[x-(selected?16:11),y-(selected?16:11),x+(selected?16:11),y+(selected?16:11)]);
+    occupied.push(...obstacles);
     const overlaps=(a,b)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];
     let placed=0;
     for(const entry of ordered){
         if(placed>=max)break;
         const {plane,x,y,km,tint,selected}=entry;
-        const label=plane.flight||plane.hex.toUpperCase(),distance=km.toFixed(1)+" km";
+        const label=plane.flight||plane.hex.toUpperCase(),distance=aircraftDistance(km);
         const group=svg(layer,"g",{"pointer-events":"none","data-plane-label":plane.hex,visibility:"hidden"});
         const title=svg(group,"text",{fill:selected?"var(--scope-cardinal,#ffd171)":tint,"font-size":12,"font-weight":750},label);
         const detail=svg(group,"text",{fill:"var(--radar-label-text,#edfaff)","font-size":10},distance);
@@ -259,7 +267,7 @@ export function reception(root, rows) {
         if(!radius)continue;
         const [x,y]=polar(sector*5,radius),[a,b]=polar((sector+1)*5,radius);
         const slice=svg(root,"path",{d:"M0 0 L"+x+" "+y+" A"+radius+" "+radius+" 0 0 1 "+a+" "+b+" Z",fill:colors[band],opacity:.58});
-        svg(slice,"title",{},sector*5+"° · "+km.toFixed(1)+" km");
+        svg(slice,"title",{},sector*5+"° · "+aircraftDistance(km));
     }
     for(let i=1;i<=4;i++){
         svg(root,"circle",{r:i*47.5,fill:"none",stroke:"var(--muted)",opacity:.4});

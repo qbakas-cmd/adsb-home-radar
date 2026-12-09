@@ -1,5 +1,6 @@
+import {locale,message,number as formatNumber} from "./i18n.js";
 export const settings = {theme:"control", range:100, rotation:0, alertsRange:50, volume:70,
-    quiet:false, quietSchedule:true, quietFrom:22, quietTo:6, nightFrom:21, nightTo:6, nightBrightness:55, autoNight:false, clockUtc:false, radarCycle:false, idle:5, cities:true, kioskSpotlight:true, radarTiles:true, radarFloating:false, radarLabels:"auto", radarTrails:true, smoothRadar:true, radarPoints:true, radarLast:true, radarForecast:true, trailLength:8, sweepEnabled:true, sweepIntensity:38, sweepPeriod:13, themeSchedule:"legacy", dayTheme:"daylight", nightTheme:"night", stationName:"Stacja ADS-B", receiverLabel:"Odbiornik ADS-B",
+    quiet:false, quietSchedule:true, quietFrom:22, quietTo:6, nightFrom:21, nightTo:6, nightBrightness:55, autoNight:false, clockUtc:false, clockFormat:"24", unitsOverride:"station", audioLanguage:"pl", radarCycle:false, idle:5, cities:true, kioskSpotlight:true, radarTiles:true, radarFloating:false, radarLabels:"auto", radarTrails:true, smoothRadar:true, radarPoints:true, radarLast:true, radarForecast:true, trailLength:8, sweepEnabled:true, sweepIntensity:38, sweepPeriod:13, themeSchedule:"legacy", dayTheme:"daylight", nightTheme:"night", stationName:"Stacja ADS-B", receiverLabel:"Odbiornik ADS-B",
     military:true, rare:true, rescue:true, emergency:true, favorite:true, logEvents:true};
 const savedKeys=new Set();
 try {
@@ -19,7 +20,7 @@ export function set(key,value) {
 export const $=id=>document.getElementById(id);
 export function el(parent, tag, content, cls) {
     const node=document.createElement(tag);
-    if(content!==undefined)node.textContent=content;
+    if(content!==undefined)node.textContent=message(content);
     if(cls)node.className=cls;
     parent?.append(node);
     return node;
@@ -38,9 +39,9 @@ export function link(root,label,href,cls="button"){
     const a=el(root,"a",label,cls);a.href=href;return a;
 }
 export function value(v,factor,unit) {
-    return Number.isFinite(v)?Math.round(v*factor).toLocaleString("pl-PL")+" "+unit:"—";
+    return Number.isFinite(v)?formatNumber(Math.round(v*factor))+" "+unit:"—";
 }
-export const date=v=>v?new Date(v*1000).toLocaleString("pl-PL"):"—";
+export const date=v=>v?new Date(v*1000).toLocaleString(locale()):"—";
 export function table(root,headers,rows,choose){
     const t=el(el(root,"div",undefined,"table-wrap"),"table");
     const h=el(el(t,"thead"),"tr");

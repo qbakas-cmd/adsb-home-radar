@@ -1,3 +1,4 @@
+import {locale,message} from "./i18n.js";
 import {el,button,section,chart,date,get,state} from "./ui.js";
 import {svg,geometry} from "./plots.js";
 import {identify,airlineBadge,photo} from "./airframes.js";
@@ -5,9 +6,9 @@ import {flag} from "./country-flag.js";
 import {typeManufacturers} from "./type-manufacturers.js";
 import {aircraftAltitude,aircraftSpeed,aircraftDistance} from "./units.js";
 
-const missing="Niedostępne";
+const missing=message("Niedostępne");
 const text=v=>typeof v==="string"&&v.trim()?v.trim():missing;
-const number=(v,digits=0)=>Number.isFinite(v)?v.toLocaleString("pl-PL",{maximumFractionDigits:digits}):missing;
+const number=(v,digits=0)=>Number.isFinite(v)?v.toLocaleString(locale(),{maximumFractionDigits:digits}):missing;
 const measure=(v,factor,unit,digits=0)=>Number.isFinite(v)?number(v*factor,digits)+" "+unit:missing;
 const bearings=["północy","północnego wschodu","wschodu","południowego wschodu",
     "południa","południowego zachodu","zachodu","północnego zachodu"];
@@ -26,10 +27,11 @@ export function sidePlane(root){
 
 export function vertical(plane){
     const rate=Number.isFinite(plane.baro_rate)?plane.baro_rate:plane.geom_rate;
-    if(!Number.isFinite(rate))return {label:"Brak danych",detail:missing,mode:"unknown",angle:0};
+    if(!Number.isFinite(rate))return {label:message("Brak danych"),detail:missing,mode:"unknown",angle:0};
     const sign=rate>100?"up":rate< -100?"down":"level";
-    const meters=Math.round(rate*.3048);
-    const label=(meters>0?"+":"")+number(meters)+" m/min";
+    const aviation=state.units==="aviation";
+    const meters=Math.round(rate*(aviation?1:.3048));
+    const label=(meters>0?"+":"")+number(meters)+(aviation?" ft/min":" m/min");
     return {label,detail:label+(Number.isFinite(plane.baro_rate)?" · barometryczna":" · geometryczna"),
         mode:sign,angle:{up:-20,down:20,level:0}[sign]};
 }

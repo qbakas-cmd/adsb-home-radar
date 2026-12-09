@@ -223,6 +223,18 @@ class BetaTests(unittest.TestCase):
             with urlopen(req, timeout=4) as response:
                 return json.load(response)
 
+        audio=self.root/"private-audio"
+        audio.mkdir()
+        (audio/"en").mkdir()
+        (audio/"test.mp3").write_bytes(b"fixture")
+        (audio/"en"/"online.mp3").write_bytes(b"english")
+        with patch.object(server,"AUDIO",audio):
+            self.assertEqual(get("/api/audio"),["test"])
+            self.assertEqual(get("/api/audio?lang=en"),["online"])
+            with urlopen(base+"/audio/en/online.mp3") as sample:
+                self.assertEqual(sample.headers.get_content_type(),"audio/mpeg")
+                self.assertEqual(sample.read(),b"english")
+
         self.assertEqual(get("/api/collection")[0]["type"], "A320")
         command = get("/api/radar-summary")
         self.assertEqual(command["detected"], 2)

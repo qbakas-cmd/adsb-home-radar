@@ -1,3 +1,4 @@
+import {date as formatDate,getLanguage,message,setLanguage} from "./i18n.js";
 import {$,el,get,state,settings,applyTheme,stationDefault} from "./ui.js";
 import {svg,geometry,destination} from "./plots.js";
 import {observeAlerts,feedTransition,unlock,reconcileQuiet,demo} from "./audio-alerts.js";
@@ -24,11 +25,12 @@ const paths={
 const routes={radar:screens.radar,dashboard:screens.dashboard,spot:screens.spot,profile,ranking,replay:screens.replay,
     heatmap:screens.heatmap,antenna:screens.antenna,sky:screens.skyview,records:screens.records,
     health:screens.diagnostics,settings:screens.options};
+setLanguage(getLanguage());
 const nav=$("navigation");
 const navigationOrder=["radar","dashboard","spot","replay","heatmap","antenna","sky","records","ranking","profile","health","settings"];
 for(const id of navigationOrder){
     const [label,,path]=paths[id];
-    const a=el(nav,"a");a.href="#"+id;a.dataset.route=id;a.title=label;a.setAttribute("aria-label",label);
+    const a=el(nav,"a");a.href="#"+id;a.dataset.route=id;a.title=message(label);a.setAttribute("aria-label",message(label));
     const icon=svg(a,"svg",{class:"icon",viewBox:"0 0 24 24","aria-hidden":true});
     svg(icon,"path",{d:path,stroke:"currentColor",fill:"none","stroke-width":1.55,
         "stroke-linecap":"round","stroke-linejoin":"round"});
@@ -137,16 +139,15 @@ state.startDemo=()=>{
     demoTimer=setInterval(frame,420);
 };
 $("sound").onclick=unlock;
-const clock=new Intl.DateTimeFormat("pl-PL",{timeStyle:"medium",timeZone:"UTC"});
 let configuring=false;
 const saver=screensaver();
+state.previewSaver=()=>saver.preview();
 const stopKiosk=presentation();
 function clockTick(){
     const now=new Date();
     const zone=settings.clockUtc?"UTC":state.timezone;
-    $("clock").textContent=zone==="UTC"?clock.format(now)+" UTC":
-        now.toLocaleTimeString("pl-PL",{hour:"2-digit",minute:"2-digit",second:"2-digit",timeZone:zone,timeZoneName:"short"});
-    $("command-local-date").textContent=now.toLocaleDateString("pl-PL",{weekday:"short",day:"numeric",month:"long",year:"numeric",timeZone:zone});
+    $("clock").textContent=formatDate(now,{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:settings.clockFormat==="12",timeZone:zone,timeZoneName:"short"});
+    $("command-local-date").textContent=formatDate(now,{weekday:"short",day:"numeric",month:"long",year:"numeric",timeZone:zone});
     if(!configuring)saver.tick(now);
     applyTheme();reconcileQuiet();
 }
@@ -157,7 +158,7 @@ const [site,favorites,rules,installation]=await Promise.allSettled(["/api/site",
 if(site.status==="fulfilled")state.site=site.value;
 if(installation.status==="fulfilled"){
     const config=installation.value;
-    state.timezone=config.timezone;state.units=config.units||"metric";
+    state.timezone=config.timezone;state.units=settings.unitsOverride==="station"?(config.units||"metric"):settings.unitsOverride;
     state.mode=config.mode;state.provider=config.providers?.find(p=>p.id===config.provider);state.radius=config.radius;
     document.documentElement.dataset.observationMode=config.mode;
     if(config.mode==="INTERNET")nav.querySelector('[data-route="antenna"]')?.remove();

@@ -1,3 +1,4 @@
+import {getLanguage,message,setLanguage} from "./i18n.js";
 import {el,button,control,select,get,set,settings} from "./ui.js";
 import {copy} from "./setup-copy.js";
 
@@ -27,7 +28,7 @@ export function wizard(existing,{editing=false}={}){
     const brand=el(frame,"header",undefined,"setup-brand");
     const logo=el(brand,"img");logo.src="/static/radar-icon.svg";logo.alt="";logo.width=44;logo.height=44;
     el(brand,"strong","IKAR1090");
-    el(brand,"small","Domowa stacja obserwacji lotniczej");
+    const subtitle=el(brand,"small","Domowa stacja obserwacji lotniczej");subtitle.dataset.i18n="saver.subtitle";
     const progress=el(frame,"progress");progress.max=stages.length;progress.setAttribute("aria-label","Postęp konfiguracji");
     const card=el(frame,"form",undefined,"setup-card flow");
     const instructions=el(frame,"div",undefined,"setup-nav controls");
@@ -56,6 +57,7 @@ export function wizard(existing,{editing=false}={}){
         el(card,"small","Krok "+(step+1)+" z "+stages.length+" · "+title,"setup-step");
         el(card,"h1",step===0?copy("welcome"):title);
         if(step===0){
+            select(card,"Język interfejsu",[["pl","Polski"],["en","English"]],getLanguage(),v=>{setLanguage(v);render();});
             el(card,"p","Wybierz własny odbiornik lub obserwuj ruch z internetu.");
             const input=field("Klucz konfiguracji",{type:"password",value:token},v=>token=v);
             input.autocomplete="off";

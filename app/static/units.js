@@ -1,3 +1,4 @@
+import {locale} from "./i18n.js";
 import {state,value} from "./ui.js";
 
 export function aircraftAltitude(feet){
@@ -8,6 +9,6 @@ export function aircraftSpeed(knots){
 }
 export function aircraftDistance(km){
     const aviation=state.units==="aviation";
-    return Number.isFinite(km)?(km/(aviation?1.852:1)).toLocaleString("pl-PL",{maximumFractionDigits:1})+
+    return Number.isFinite(km)?(km/(aviation?1.852:1)).toLocaleString(locale(),{maximumFractionDigits:1})+
         (aviation?" NM":" km"):"—";
 }

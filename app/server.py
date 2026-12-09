@@ -37,6 +37,15 @@ MAP_CACHE = OrderedDict()
 ROUTES = flight_routes.configured()
 
 
+AUDIO_NAMES=("military","rare","rescue","emergency","favorite","startup","offline","online","test")
+
+
+def audio_path(name, language="pl"):
+    directory=AUDIO/language
+    candidate=directory/(name+".mp3")
+    return candidate if language=="en" or playable(candidate) else AUDIO/(name+".mp3")
+
+
 def playable(path):
     try:
         if not path.is_file() or not 0<path.stat().st_size<=4*1024*1024:
@@ -191,8 +200,8 @@ class Handler(BaseHTTPRequestHandler):
             filename = PANORAMA
         elif re.fullmatch(r"/static/[a-z0-9-]+\.(js|css|svg|jpg)", path):
             filename = STATIC / path.rsplit("/", 1)[1]
-        elif re.fullmatch(r"/audio/(military|rare|rescue|emergency|favorite|startup|offline|online|test)\.mp3", path):
-            filename = AUDIO / path.rsplit("/", 1)[1]
+        elif (recording:=re.fullmatch(r"/audio/(?:(pl|en)/)?([a-z]+)\.mp3",path)) and recording[2] in AUDIO_NAMES:
+            filename=audio_path(recording[2],recording[1] or "pl")
         if filename is not None:
             if (path.startswith("/audio/") and not playable(filename)) or not filename.is_file() or filename.stat().st_size > 4 * 1024 * 1024:
                 self.send_error(404)
@@ -292,9 +301,11 @@ class Handler(BaseHTTPRequestHandler):
             with closing(connect()) as db:
                 result = operations.coverage(db)
         elif path == "/api/audio":
-            result = [key for key in ("military", "rare", "rescue", "emergency", "favorite",
-                                      "startup", "offline", "online", "test")
-                      if playable(AUDIO / (key + ".mp3"))]
+            language=parse_qs(url.query).get("lang",["pl"])[0]
+            if language not in ("pl","en"):
+                self.send_json({"error":"Nieznany język nagrań"},400)
+                return
+            result=[key for key in AUDIO_NAMES if playable(audio_path(key,language))]
         elif path=="/api/days":
             with closing(connect()) as db, db:
                 result=[dict(r) for r in db.execute("SELECT day,count(*) AS aircraft FROM daily GROUP BY day ORDER BY day DESC LIMIT 90")]

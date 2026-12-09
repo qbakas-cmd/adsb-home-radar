@@ -26,7 +26,7 @@ fi
 grep -q 'Port 18178 jest zajęty' "$stage/occupied"
 test ! -e "$FLIGHT_CENTER_HOME"
 
-previous=8e2cc27610f76ff6b91c18ce62e73029da7f2365
+previous=4b8bec95b3e1c949a5ff2851865d07dc828468b0
 mkdir "$stage/previous"
 git -C "$source_dir/.." archive "$previous" app | tar -xf - -C "$stage/previous"
 sh "$stage/previous/app/install.sh" install
@@ -56,7 +56,7 @@ def api(path, payload=None):
                          headers={"Content-Type":"application/json"}),timeout=10) as response:
         return json.load(response)
 
-assert api("/health")["version"]=="0.9.6.1-beta"
+assert api("/health")["version"]=="0.9.6.2-beta"
 assert not api("/api/setup")["ready"]
 token=os.environ["SETUP_TOKEN"]
 try:
@@ -89,7 +89,7 @@ YAML
 sha256sum "$FLIGHT_CENTER_HOME/.env" "$FLIGHT_CENTER_HOME/compose.override.yaml" > "$stage/local.sha"
 sh ./install.sh update
 grep -q 'RADAR_ADSB_LOL_KEY:' "$FLIGHT_CENTER_HOME/compose.yaml"
-curl -fsS http://127.0.0.1:18179/health | python3 -c 'import json,sys; assert json.load(sys.stdin)["version"]=="0.9.6.2-beta"'
+curl -fsS http://127.0.0.1:18179/health | python3 -c 'import json,sys; assert json.load(sys.stdin)["version"]=="0.9.7-beta"'
 sha256sum -c "$stage/local.sha"
 curl -fsS http://127.0.0.1:18179/api/audio | python3 -c 'import json,sys; assert len(json.load(sys.stdin))==9'
 curl -fsSI http://127.0.0.1:18179/audio/test.mp3 | grep -qi '^Content-Type: audio/mpeg'
@@ -97,7 +97,7 @@ copy=$(find "$FLIGHT_CENTER_HOME/backups" -name rollback-image -print -quit)
 test -n "$copy"
 sh ./install.sh rollback "$(dirname "$copy")"
 cmp "$stage/compose-previous.yaml" "$FLIGHT_CENTER_HOME/compose.yaml"
-curl -fsS http://127.0.0.1:18179/health | python3 -c 'import json,sys; assert json.load(sys.stdin)["version"]=="0.9.6.1-beta"'
+curl -fsS http://127.0.0.1:18179/health | python3 -c 'import json,sys; assert json.load(sys.stdin)["version"]=="0.9.6.2-beta"'
 sha256sum -c "$stage/local.sha"
 curl -fsS http://127.0.0.1:18179/api/setup | python3 -c 'import json,sys; assert json.load(sys.stdin)["ready"]'
 sh ./install.sh uninstall
