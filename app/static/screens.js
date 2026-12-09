@@ -1,5 +1,5 @@
 import {el,button,section,link,table,control,select,value,date,get,post,chart,state,settings,set,applyTheme} from "./ui.js";
-import {sky,approach,geometry} from "./plots.js";
+import {sky,approach,geometry,svg} from "./plots.js";
 import {voices,preview,demo,reconcileQuiet} from "./audio-alerts.js";
 import {installationPanel,wizard} from "./setup-wizard.js";
 export {radar} from "./command-center.js";
@@ -91,9 +91,13 @@ export function options(root,signal){
     const navigation=el(grid,"nav",undefined,"settings-nav");navigation.setAttribute("aria-label","Kategorie ustawień");
     const content=el(grid,"div",undefined,"settings-content");
     const categories=[];
-    function category(label,icon){
+    const icons=["M2 14h20M12 3v18M6 9a6 6 0 1 1 12 0","M12 12 20 4M3 12a9 9 0 1 0 9-9","M12 3a9 9 0 1 0 0 18z","M3 9h4l5-4v14l-5-4H3z M16 9a4 4 0 0 1 0 6","M3 5h18v13H3z M8 21h8","m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z","M3 8h18m-4-4 4 4-4 4M21 16H3m4-4-4 4 4 4","M4 5h16v15H4z M4 10h16","M4 6h16M4 12h16M4 18h16"];
+    function category(label){
         const pane=section(content,label);const panel=pane.parentElement;
-        const tab=button(navigation,icon+"  "+label,()=>show(panel));
+        const tab=button(navigation,undefined,()=>show(panel));
+        const icon=svg(tab,"svg",{viewBox:"0 0 24 24",class:"settings-icon","aria-hidden":"true"});
+        svg(icon,"path",{d:icons[categories.length],fill:"none",stroke:"currentColor","stroke-width":1.6});
+        el(tab,"span",label);
         categories.push({panel,tab});return pane;
     }
     function show(panel){for(const item of categories){const active=item.panel===panel;item.panel.hidden=!active;item.tab.setAttribute("aria-pressed",active);}}
@@ -120,18 +124,32 @@ export function options(root,signal){
     };
     const number=(node,label,key,min,max,type)=>control(node,label,{type,value:settings[key],min,max,step:1,action:v=>{set(key,v);applyTheme();reconcileQuiet();}});
     const toggle=(node,label,key)=>control(node,label,{type:"checkbox",value:settings[key],action:v=>{set(key,v);applyTheme();reconcileQuiet();}});
-    const radar=category("Radar","◎");
-    for(const [label,key] of [["Płynny ruch samolotów","smoothRadar"],["Punkty rzeczywistych pozycji","radarPoints"],["Oznaczenie ostatniego odczytu","radarLast"],["Przewidywany odcinek","radarForecast"],["Animacja wiązki","sweepEnabled"]])toggle(radar,label,key);
-    number(radar,"Długość śladu (punkty)","trailLength",2,18);
-    number(radar,"Intensywność wiązki (%)","sweepIntensity",0,100);
-    number(radar,"Czas obrotu wiązki (s)","sweepPeriod",5,40);
-    number(radar,"Obrót radaru °","rotation",0,359);
-    toggle(radar,"Etykiety miejscowości","cities");
-    toggle(radar,"Ślady samolotów","radarTrails");
-    select(radar,"Etykiety samolotów",[["auto","Automatyczne"],["all","Wszystkie, gdy jest miejsce"],["selected","Tylko wybrany"]],settings.radarLabels,v=>set("radarLabels",v));
+    const radar=category("Radar");
+    const groups=el(radar,"div",undefined,"settings-groups");
+    const group=(title,copy)=>{
+        const card=el(groups,"section",undefined,"settings-group");el(card,"h3",title);small(card,copy);return card;
+    };
+    const movement=group("Ruch samolotów","Odczyty rzeczywistych pozycji i wizualizacja predykcji.");
+    for(const [label,key] of [["Płynny ruch samolotów","smoothRadar"],["Punkty rzeczywistych pozycji","radarPoints"],["Oznaczenie ostatniego odczytu","radarLast"],["Przewidywany odcinek","radarForecast"]])toggle(movement,label,key);
+    const trails=group("Ślady i etykiety","Widoczność śladów oraz opisów samolotów.");
+    toggle(trails,"Ślady samolotów","radarTrails");
+    number(trails,"Długość śladu (punkty)","trailLength",2,18);
+    select(trails,"Etykiety samolotów",[["auto","Automatyczne"],["all","Wszystkie, gdy jest miejsce"],["selected","Tylko wybrany"]],settings.radarLabels,v=>set("radarLabels",v));
+    toggle(trails,"Automatyczna prezentacja","radarCycle");
+    const sweep=group("Wiązka radaru","Dekoracyjna poświata niezależna od danych ADS-B.");
+    const previewRadar=el(sweep,"div",undefined,"sweep-preview");
+    el(previewRadar,"div",undefined,"soft-sweep");
+    toggle(sweep,"Animacja wiązki","sweepEnabled");
+    for(const [label,key,min,max,unit] of [["Intensywność","sweepIntensity",0,100,"%"],["Czas obrotu","sweepPeriod",5,40," s"]]){
+        const slider=control(sweep,label,{type:"range",value:settings[key],min,max,step:1});
+        const reading=el(slider.parentElement,"output",slider.value+unit);
+        slider.oninput=()=>{set(key,Number(slider.value));reading.textContent=slider.value+unit;applyTheme();};
+    }
+    const map=group("Mapa i orientacja","Skala dostępna jest bezpośrednio na radarze.");
+    number(map,"Obrót radaru °","rotation",0,359);
+    toggle(map,"Etykiety miejscowości","cities");
+    toggle(map,"Podkład OpenStreetMap","radarTiles");
 
-    toggle(radar,"Automatycznie prezentuj samoloty na radarze","radarCycle");
-    toggle(radar,"Podkład OpenStreetMap na radarze","radarTiles");
     const style=category("Wygląd","◐");
     const themes=[["control","Centrum kontroli"],["beskidy","Beskidy Dynamic"],["night","Night Vision"],["daylight","Daylight"]];
     const tiles=el(style,"div",undefined,"theme-tiles");
@@ -155,36 +173,47 @@ export function options(root,signal){
         brightnessValue.textContent=brightness.value+"%";
         applyTheme();
     };
-    const kiosk=category("Kiosk i wygaszacz","▣");
-    button(kiosk,"Pełny ekran",()=>document.getElementById("fullscreen").click());
-    button(kiosk,"Tryb kioskowy",()=>document.getElementById("kiosk").click());
-    small(kiosk,"Wygaszacz pokazuje zegar i pogodę dla współrzędnych stacji. Panorama pochodzi z katalogu branding.");
-    number(kiosk,"Wygaszacz po minutach (0 wyłącza)","idle",0,120);
-    toggle(kiosk,"Automatyczny wybór ciekawych samolotów w kiosku","kioskSpotlight");
     const audio=category("Dźwięki i alerty","♪");
-    button(audio,"Włącz lub wyłącz dźwięk",()=>document.getElementById("sound")?.click());
-    number(audio,"Promień alertów (km)","alertsRange",5,400);
-    number(audio,"Głośność %","volume",0,100,"range");
-    toggle(audio,"Wycisz komunikaty","quiet");
-    toggle(audio,"Wycisz według harmonogramu","quietSchedule");
-    number(audio,"Początek godzin ciszy","quietFrom",0,23);
-    number(audio,"Koniec godzin ciszy","quietTo",0,23);
-    for(const key of ["military","rare","rescue","emergency","favorite"])toggle(audio,voices[key],key);
-    const result=small(audio,"");result.setAttribute("role","status");
-    const samples=el(audio,"div",undefined,"audio-grid");
+    const audioCards=el(audio,"div",undefined,"settings-groups");
+    function audioCard(name){
+        const pane=el(audioCards,"section",undefined,"settings-group");el(pane,"h3",name);return pane;
+    }
+    const playback=audioCard("Odtwarzanie i cisza"),alerts=audioCard("Kategorie alertów"), recordings=audioCard("Nagrania MP3");
+    const sound=document.getElementById("sound");
+    const enable=button(playback,sound.textContent,()=>sound.click());
+    const syncAudio=()=>{enable.textContent=sound.textContent;enable.setAttribute("aria-pressed",sound.getAttribute("aria-pressed")==="true");};
+    const audioObserver=new MutationObserver(syncAudio);audioObserver.observe(sound,{attributes:true,childList:true});
+    signal.addEventListener("abort",()=>audioObserver.disconnect(),{once:true});syncAudio();
+    small(playback,"Chromium może wymagać kliknięcia po otwarciu strony lub przejściu do kiosku.");
+    number(playback,"Promień alertów (km)","alertsRange",5,400);
+    number(playback,"Głośność %","volume",0,100,"range");
+    toggle(playback,"Wycisz komunikaty","quiet");
+    toggle(playback,"Wycisz według harmonogramu","quietSchedule");
+    number(playback,"Początek godzin ciszy","quietFrom",0,23);
+    number(playback,"Koniec godzin ciszy","quietTo",0,23);
+    for(const key of ["military","rare","rescue","emergency","favorite"])toggle(alerts,voices[key],key);
+    const result=small(recordings,"");result.setAttribute("role","status");
+    const samples=el(recordings,"div",undefined,"audio-grid");
     for(const [key,name] of Object.entries(voices)){
         const b=button(samples,name,async()=>{
             b.disabled=true;result.textContent="Odtwarzanie · "+name;
             try{await preview(key);result.textContent="Odtworzono · "+name;}
             catch(error){result.textContent=error.message;}finally{b.disabled=false;}
         });
-        b.dataset.voice=key;
+        b.dataset.voice=key;b.disabled=true;
     }
     get("/api/audio",signal).then(found=>{
-        for(const item of samples.children){item.disabled=!found.includes(item.dataset.voice);item.title=item.disabled?"Plik niedostępny":"Nagranie lokalne";}
-        if(!found.length)small(audio,"Dodaj prywatne pliki MP3 do katalogu audio określonego przez RADAR_AUDIO_HOST, np. test.mp3.");
+        for(const item of samples.children){item.disabled=!found.includes(item.dataset.voice);item.title=item.disabled?"Plik niedostępny":"Nagranie lokalne";
+            item.textContent=voices[item.dataset.voice]+(item.disabled?" · brak pliku":" · odtwórz");}
+        if(!found.length)small(recordings,"Ustaw RADAR_AUDIO_HOST=/opt/adsb/audio w .env istniejącej instalacji. Kontener musi móc odczytać MP3 jako UID 10001.");
         result.textContent=found.length+" / 9 dostępnych nagrań";
     }).catch(()=>{});
+    const kiosk=category("Kiosk i wygaszacz","▣");
+    button(kiosk,"Pełny ekran",()=>document.getElementById("fullscreen").click());
+    button(kiosk,"Tryb kioskowy",()=>document.getElementById("kiosk").click());
+    small(kiosk,"Wygaszacz pokazuje zegar i pogodę dla współrzędnych stacji. Panorama pochodzi z katalogu branding.");
+    number(kiosk,"Wygaszacz po minutach (0 wyłącza)","idle",0,120);
+    toggle(kiosk,"Automatyczny wybór ciekawych samolotów w kiosku","kioskSpotlight");
     const collection=category("Kolekcja i osiągnięcia","☆");
     link(collection,"Profil, XP, odznaki i reguły kolekcji","#profile");
     link(collection,"PlaneSpotter i ulubione","#spot");
@@ -199,7 +228,10 @@ export function options(root,signal){
             (report.positions_paused?" · zapis pozycji wstrzymany":"");
         mqttStatus.textContent="MQTT Discovery · "+report.mqtt;
     }).catch(()=>{retentionStatus.textContent=mqttStatus.textContent="Stan niedostępny."});
+    const system=category("System");
+    link(system,"Wersja, kopie i konfiguracja","#settings").onclick=e=>{e.preventDefault();show(transfer.parentElement);};
     installationPanel(transfer,signal,{sourceAction:false});
+    link(system,"Diagnostyka procesu","#health");
     show(categories[0].panel);
     link(transfer,"Eksport historii (JSON)","/api/export");
     if(state.mode==="INTERNET")return;

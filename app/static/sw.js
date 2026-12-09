@@ -1,4 +1,4 @@
-const version="adsb-console-0.9.6.1-v1";
+const version="adsb-console-0.9.6.2-v1";
 const shell=["/","/manifest.webmanifest","/static/radar-icon.svg","/static/console.css",
     "/static/console.js","/static/ui.js","/static/plots.js","/static/screens.js","/static/audio-alerts.js",
     "/static/visual.css","/static/airframes.js","/static/visual-views.js","/static/history-map.js",

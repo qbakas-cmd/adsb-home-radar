@@ -224,7 +224,7 @@ body.kiosk .cc-footer { padding-right:115px }
 [data-view=records] { --module-accent:#ffcc6d }
 [data-view=health] { --module-accent:#90bfff }
 [data-view=settings] { --module-accent:#55efd8 }
-[data-view]:not([data-view=radar]) .panel { background:linear-gradient(152deg,color-mix(in srgb,var(--module-accent) 6%,var(--surface2)),var(--surface) 44%,#041720);border-color:#235060;box-shadow:0 10px 24px #0005,inset 0 1px 14px #2ce3e808 }
+[data-view]:not([data-view=radar]) .panel { background:var(--module-panel,linear-gradient(152deg,color-mix(in srgb,var(--module-accent) 6%,var(--surface2)),var(--surface) 44%,#041720));border-color:var(--module-border,#235060);box-shadow:var(--module-shadow,0 10px 24px #0005,inset 0 1px 14px #2ce3e808) }
 [data-view]:not([data-view=radar]) .panel-head { background:linear-gradient(90deg,color-mix(in srgb,var(--module-accent) 8%,transparent),transparent 80%);border-bottom-color:#1d4655 }
 [data-view]:not([data-view=radar]) .panel-head h2 { font-family:var(--instrument);letter-spacing:.025em }
 #screen:has(>[data-view=spot])>.heading,#screen:has(>[data-view=records])>.heading { border-bottom-color:#ad803e }
@@ -260,7 +260,7 @@ body.kiosk .cc-footer { padding-right:115px }
 [data-view=replay] input[type=range] { accent-color:#5ac8ff;min-width:clamp(95px,23vw,300px) }
 [data-view=heatmap] .map-legend { background:#041928f2;border-color:#1e7182;box-shadow:0 0 12px #0f9fbe50 }
 [data-view=heatmap] .visual-filters { border-left:3px solid #d5a659 }
-[data-view=antenna] .dashboard-split .panel:first-child { border-top:2px solid #2fe0cc;background:radial-gradient(ellipse at 50% 50%,#0b3542,var(--surface) 63%) }
+[data-view=antenna] .dashboard-split .panel:first-child { border-top:2px solid #2fe0cc;background:var(--module-panel,radial-gradient(ellipse at 50% 50%,#0b3542,var(--surface) 63%)) }
 [data-view=antenna] .dashboard-split .panel:last-child .panel-body p { border-bottom:1px solid #24565b;padding:8px 0;font:700 clamp(14px,1.4vw,22px) var(--instrument) }
 [data-view=sky] .panel { border-radius:9px 25px 9px 9px;overflow:hidden }
 [data-view=sky] .plot { border:1px solid #406a7c;box-shadow:0 0 19px #de995e28 }

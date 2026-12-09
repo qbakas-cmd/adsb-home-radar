@@ -74,7 +74,7 @@
 [data-theme=daylight] .scope-lakes {fill:#b5dce5;stroke:#80a3af}
 [data-theme=daylight] .scope-borders {stroke:#5f8c91}
 [data-theme=daylight] .rail nav a[aria-current=page] {background:#d6eeef;color:var(--text);box-shadow:none;border-color:var(--accent)}
-[data-theme=daylight] :is(button,input,select,.button,.cc-aircraft-actions button) {background:var(--surface2);color:var(--text);border-color:var(--line);box-shadow:none}
+[data-theme=daylight] :is(button,input,select,.button,.cc-aircraft-actions button):where(:not(.traffic-hit)) {background:var(--surface2);color:var(--text);border-color:var(--line);box-shadow:none}
 [data-theme=daylight] :is(.cc-provider,.cc-position-source,.cc-count,.cc-volume strong,.cc-aircraft-metric strong,.saver-card strong,.command-icon) {color:var(--accent)}
 [data-theme=daylight] .command-scenery {opacity:.22}
 [data-theme=daylight] .cc-activity-bars {fill:#168e94;filter:none}
@@ -91,3 +91,45 @@
 [data-theme=daylight] :is(.cc-metrics strong,.cc-receiver h2,#command-mode){color:var(--accent)}
 [data-theme=daylight] :is(.flight-dialog header,.flight-section,.flight-metric,.odbl-notice,.record-ranking li){background:var(--surface);color:var(--text);border-color:var(--line)}
 [data-theme=daylight] .airframe-fallback {color:var(--muted)}
+.settings-center {grid-template-columns:clamp(170px,17vw,235px) minmax(0,1fr);gap:clamp(12px,2.4vw,36px)}
+.settings-center .settings-content .panel {display:block;padding:0}
+.settings-center .settings-content .panel[hidden] {display:none}
+.settings-center .settings-content .panel-body {padding:clamp(10px,2vw,22px);display:grid;justify-items:stretch}
+.settings-center .settings-content .panel-body > :is(button,a,form) {justify-self:start}
+.settings-icon {width:19px;height:19px;flex:none}
+.settings-nav button {display:flex;align-items:center;gap:8px}
+.settings-groups {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:14px}
+.settings-group {min-width:0;padding:14px;border:1px solid var(--line);border-radius:11px;background:var(--surface2)}
+.settings-group h3 {margin:0 0 5px}
+.settings-group p {margin:0 0 10px}
+.settings-content label,.settings-content label.toggle {display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:36px;border-bottom:1px solid var(--line)}
+.settings-content input[type=checkbox] {display:inline-flex;align-items:center;flex:none;box-sizing:border-box;width:40px;height:22px;margin:0;padding:0 3px;border:1px solid var(--line)}
+.settings-content input[type=checkbox]::before {width:14px;height:14px;flex:none;margin:0;transform:none}
+.settings-content input[type=checkbox]:checked {border-color:var(--accent)}
+.settings-content input[type=checkbox]:checked::before {transform:translateX(17px)}
+.settings-content input[type=range] {max-width:38%;margin-left:auto}
+.settings-content output {min-width:4ch;text-align:right;font-variant-numeric:tabular-nums}
+.sweep-preview {width:64px;aspect-ratio:1;border-radius:50%;border:1px solid var(--accent);background:var(--radar);margin:8px 0}
+.radar-stale {opacity:.85}
+.radar-stale >circle:first-child {stroke:var(--scope-cardinal,#ffc86e);stroke-width:1;stroke-dasharray:1.6 2.4}
+.cc-activity-wrap {background:var(--traffic-bg,#072832);border-radius:4px}
+.cc-activity-bars .traffic-bar {fill:var(--traffic-fill,#45e7db)}
+.cc-activity-bars .traffic-gap {fill:var(--traffic-gap,#e2a04b22)}
+.cc-activity-bars .traffic-offline {fill:var(--traffic-offline,#e4686640)}
+.cc-activity-empty {position:absolute;inset:30% 0 auto;text-align:center;color:var(--muted);pointer-events:none}
+:root[data-theme=daylight] {
+    --module-panel:#fff;--module-border:#c8d4de;--module-shadow:0 4px 14px #18354b14;
+    --traffic-fill:#00666d;--traffic-bg:#e9f1f3;--traffic-gap:#c2cdd549;--traffic-offline:#b1553344;
+    --sweep-theme:1.32;--sweep-rgb:18 129 131;
+}
+[data-theme=daylight] .radar-stale {opacity:1}
+[data-theme=daylight] [data-view]:not([data-view=radar]) .panel-head {background:var(--surface);border-color:var(--line)}
+[data-theme=daylight] :is([data-view=dashboard] .chart,[data-view=profile] .profile-hero,[data-view=profile] .collector-badge,[data-view=records] .record-card,.sky-instruments,.ranking-podium .profile-metric,[data-view=ranking] .progress-chart,.cc-rank-row) {
+    background:var(--surface);color:var(--text);border-color:var(--line);box-shadow:none
+}
+[data-theme=daylight] :is(.settings-nav button,.settings-content label,.cc-activity-times) {color:var(--text)}
+[data-theme=daylight] .settings-nav button[aria-pressed=true] {background:#d6eeef}
+@media(max-width:820px){.settings-groups{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:670px){.settings-center{grid-template-columns:minmax(0,1fr)}}
+[data-theme=daylight] #screen>.heading p{color:var(--muted)}
+.dense-targets .radar-stale:not([aria-pressed=true]) >circle:first-child{stroke-width:.35}

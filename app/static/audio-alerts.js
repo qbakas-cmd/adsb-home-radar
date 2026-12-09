@@ -22,7 +22,7 @@ function play(key){
         }
         audio.onended=()=>finish();
         audio.onerror=()=>finish(Error("Plik MP3 jest niedostępny"));
-        audio.play().catch(finish);
+        audio.play().catch(error=>finish(error.name==="NotAllowedError"?Error("Chromium blokuje automatyczne odtwarzanie. Kliknij Włącz dźwięk."):error));
     });
 }
 async function drain(){

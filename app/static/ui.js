@@ -88,7 +88,7 @@ export function chart(root,viewbox,label,cls="plot"){
     plot.setAttribute("aria-label",label);plot.classList.add(cls);root.append(plot);return plot;
 }
 export function timeWindow(from,to){
-    const h=new Date().getHours();
+    const h=Number(new Intl.DateTimeFormat("en",{hour:"numeric",hourCycle:"h23",timeZone:state.timezone}).format());
     return from!==to&&(from<to?h>=from&&h<to:h>=from||h<to);
 }
 export function applyTheme(){

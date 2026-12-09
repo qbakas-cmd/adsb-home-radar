@@ -1,5 +1,6 @@
 """Experimental read-only ADS-B collector; no changes to upstream receiver."""
 import math
+import json
 import os
 import re
 import sqlite3
@@ -18,7 +19,7 @@ from aircraft_countries import classify, name as country_name
 import station_config
 from flight_routes import ObservationIndex
 from receiver_sources import LocalSource
-from internet_sources import AdsbLol, InternetCache, PROVIDERS, SourceUnavailable
+from internet_sources import AdsbLol, InternetCache, PROVIDERS, PollPending, SourceUnavailable, selection
 DB=os.environ.get("RADAR_DB","/data/history.sqlite")
 FEED=os.environ.get("RADAR_FEED","")
 TZ_NAME = os.environ.get("TZ") or "UTC"
@@ -27,6 +28,7 @@ status={"last_success":None,"error":"Oczekiwanie na odbiornik","aircraft":0,"pos
 station={"feed":FEED,"timezone":TZ_NAME,"mode":"LOCAL"}
 mode_scope=ContextVar("observation_mode",default=None)
 source_lock=threading.RLock()
+INTERNET_KEEP=600
 MAX_DB_BYTES=int(os.environ.get("RADAR_MAX_DB_MB","512"))*1024*1024
 RETENTION_DAYS=max(0,int(os.environ.get("RADAR_POSITION_DAYS","0")))
 feed={"aircraft":[]}
@@ -57,6 +59,7 @@ def init_database(mode):
         collection.init(db)
         station_config.init(db)
         if mode=="INTERNET":
+            db.execute("CREATE TABLE IF NOT EXISTS latest_snapshot (id INTEGER PRIMARY KEY CHECK(id=1), source TEXT, fetched REAL, payload TEXT)")
             db.execute("CREATE TABLE IF NOT EXISTS source_license (provider TEXT PRIMARY KEY, license TEXT NOT NULL)")
             db.execute("INSERT OR IGNORE INTO source_license VALUES (?,?)",
                        ("adsb.lol",PROVIDERS["adsb-lol"]["license"]))
@@ -107,21 +110,55 @@ def configure(config):
     global station,TZ,TZ_NAME,live,feed,observations
     TZ_NAME=config["timezone"]
     TZ=timezone.utc if TZ_NAME=="UTC" else ZoneInfo(TZ_NAME)
-    if config.get("mode","LOCAL") != station.get("mode","LOCAL") or config.get("feed") != station.get("feed") or config.get("site") != station.get("site") or config.get("radius") != station.get("radius"):
+    if config.get("mode","LOCAL") != station.get("mode","LOCAL") or config.get("feed") != station.get("feed") or config.get("site") != station.get("site") or config.get("radius") != station.get("radius") or config.get("provider") != station.get("provider"):
         live=[]
         feed={"aircraft":[]}
         observations=ObservationIndex()
         status.update(last_success=None,error="Oczekiwanie na dane",aircraft=0,positioned=0,positions_paused=False,
-                      messages=None,message_rate=None,sources={"local":None,"internet":None})
+                      messages=None,message_rate=None,source_failure=None,sources={"local":None,"internet":None})
+        if config.get("mode")=="INTERNET":
+            restore_snapshot(config)
     station=config
+def snapshot_key(config):
+    return json.dumps(selection(config),separators=(",",":"))
+
+
+def restore_snapshot(config):
+    global feed,live
+    with closing(connect("INTERNET")) as db:
+        row=db.execute("SELECT fetched,payload FROM latest_snapshot WHERE id=1 AND source=?",
+                       (snapshot_key(config),)).fetchone()
+    if row and 0<=time.time()-row["fetched"]<INTERNET_KEEP:
+        live=json.loads(row["payload"])
+        feed={"aircraft":live,"now":row["fetched"],"snapshot_at":row["fetched"],"mode":"INTERNET"}
+        status.update(last_success=row["fetched"],aircraft=len(live),positioned=len(live),error=None)
+
+
+def internet_state(now=None):
+    now=time.time() if now is None else now
+    last=status.get("last_success")
+    age=max(0,now-last) if last is not None else None
+    failure=status.get("source_failure")
+    if failure:
+        return failure
+    if age is None:
+        return "first"
+    if age>220:
+        return "stale"
+    return "empty" if not feed["aircraft"] else "online"
+
+
 def number(v):
     return v if type(v) in (int,float) and math.isfinite(v) else None
 def current_feed():
     last = status["last_success"]
     if mode_scope.get() not in (None,station.get("mode","LOCAL")):
         return None
-    age = 245 if station.get("mode")=="INTERNET" else 40
-    return feed if last and time.time() - last < age else None
+    if station.get("mode")=="INTERNET":
+        visible=bool(last and time.time()-last<INTERNET_KEEP)
+        return {**feed,"aircraft":feed["aircraft"] if visible else [],"mode":"INTERNET",
+                "source_state":internet_state(),"stale":visible and (bool(status.get("source_failure")) or time.time()-last>220)}
+    return feed if last and time.time()-last<40 else None
 
 
 FIELDS = ("hex", "flight", "lat", "lon", "track", "alt_baro", "alt_geom",
@@ -200,6 +237,9 @@ def ingest(data, now, trim=False, mode="LOCAL"):
             origin = operations.site(db)
             collection.award_range(db, origin, collection.receiver_peak(db, origin), now)
         retention = RETENTION_DAYS if mode=="LOCAL" else min(RETENTION_DAYS or 30,30)
+        if mode=="INTERNET":
+            db.execute("INSERT OR REPLACE INTO latest_snapshot VALUES (1,?,?,?)",
+                       (snapshot_key(station),now,json.dumps(snapshot,allow_nan=False,separators=(",",":"))))
         if trim and retention:
             db.execute("DELETE FROM positions WHERE bucket IN (SELECT DISTINCT bucket FROM positions WHERE bucket < ? ORDER BY bucket LIMIT 120)", (int(now)-retention*86400,))
     prior_time = status.get("last_success")
@@ -211,7 +251,7 @@ def ingest(data, now, trim=False, mode="LOCAL"):
     feed = {"aircraft": snapshot, "messages": number(data.get("messages")), "now": now, "mode":mode}
     if mode=="INTERNET":
         feed["snapshot_at"]=now
-    status.update(last_success=now, error=None, aircraft=len(rows), positioned=len(snapshot),
+    status.update(last_success=now, error=None, source_failure=None, aircraft=len(rows), positioned=len(snapshot),
                   messages=feed["messages"], message_rate=round(rate,1) if rate is not None else None, positions_paused=paused,
                   sources={key:({"aircraft":len(rows),"positioned":len(snapshot),"last_success":now} if key==origin_key else None) for key in ("local","internet")})
 
@@ -287,15 +327,19 @@ def collect():
                 ingest(payload, now, trim)
                 if trim:
                     last_trim[mode] = now
+        except PollPending:
+            pass
         except Exception as error:
-            if config is station and mode=="INTERNET" and isinstance(error,SourceUnavailable):
-                if not str(error).startswith("Następna próba"):
-                    try:
-                        with closing(connect(mode)) as db, db:
-                            reception_minute(db,time.time(),2)
-                    except sqlite3.Error:
-                        pass
             if config is station:
-                status.update(error=str(error) if isinstance(error,ValueError) else type(error).__name__)
+                if mode=="INTERNET":
+                    kind="write" if isinstance(error,sqlite3.Error) else getattr(error,"kind","connection")
+                    if kind=="connection":
+                        try:
+                            with closing(connect(mode)) as db, db:
+                                reception_minute(db,time.time(),2)
+                        except sqlite3.Error:
+                            pass
+                    status["source_failure"]=kind
+                status["error"]=str(error) if isinstance(error,ValueError) else type(error).__name__
         time.sleep(10)
 

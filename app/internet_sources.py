@@ -20,6 +20,12 @@ PROVIDERS = {"adsb-lol": {"name": "adsb.lol", "homepage": "https://www.adsb.lol/
 
 
 class SourceUnavailable(ValueError):
+    def __init__(self,message,kind="connection"):
+        super().__init__(message)
+        self.kind=kind
+
+
+class PollPending(SourceUnavailable):
     pass
 
 
@@ -116,7 +122,7 @@ class InternetCache:
                 return cached
             due = self.load_deadline(name)
             if now < due:
-                raise SourceUnavailable(f"Następna próba po {datetime.fromtimestamp(due,timezone.utc):%H:%M:%S} UTC.")
+                raise PollPending(f"Następna próba po {datetime.fromtimestamp(due,timezone.utc):%H:%M:%S} UTC.")
             self.save_deadline(name, now+provider.period)
             try:
                 payload = provider.request(lat, lon, radius, now)
@@ -126,7 +132,7 @@ class InternetCache:
                 retry = retry_delay(error.headers.get("Retry-After"), now) if isinstance(error, HTTPError) and error.headers else 0
                 self.save_deadline(name, now+max(retry,min(3600,provider.period*2**n)))
                 if isinstance(error, HTTPError) and error.code == 429:
-                    raise SourceUnavailable("Dostawca ograniczył liczbę zapytań (HTTP 429).") from error
+                    raise SourceUnavailable("Dostawca ograniczył liczbę zapytań (HTTP 429).","quota") from error
                 if isinstance(error, SourceUnavailable):
                     raise
                 raise SourceUnavailable("Nie udało się pobrać danych od dostawcy.") from error

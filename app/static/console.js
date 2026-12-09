@@ -86,7 +86,12 @@ async function poll(){
         const signal=AbortSignal.timeout(3800);
         const snapshot=await get("/api/feed",signal);
         state.aircraft=snapshot.aircraft;
-        status(true);feedTransition(true);trails(state.aircraft);observeAlerts(state.aircraft);
+        state.snapshotStale=Boolean(snapshot.stale);
+        const waiting=snapshot.source_state==="first";
+        const failed=["quota","connection","write","stale"].includes(snapshot.source_state);
+        status(!failed&&!waiting);
+        if(!waiting)feedTransition(!failed);
+        if(!state.snapshotStale){trails(state.aircraft);observeAlerts(state.aircraft);}
         if(++tickCount%3===0){
             get("/api/favorites",AbortSignal.timeout(3500)).then(items=>state.favorites=new Set(items)).catch(()=>{});
         }

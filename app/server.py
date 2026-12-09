@@ -37,6 +37,16 @@ MAP_CACHE = OrderedDict()
 ROUTES = flight_routes.configured()
 
 
+def playable(path):
+    try:
+        if not path.is_file() or not 0<path.stat().st_size<=4*1024*1024:
+            return False
+        with path.open("rb") as stream:
+            return bool(stream.read(1))
+    except OSError:
+        return False
+
+
 class Handler(BaseHTTPRequestHandler):
     def setup(self):
         super().setup()
@@ -184,12 +194,16 @@ class Handler(BaseHTTPRequestHandler):
         elif re.fullmatch(r"/audio/(military|rare|rescue|emergency|favorite|startup|offline|online|test)\.mp3", path):
             filename = AUDIO / path.rsplit("/", 1)[1]
         if filename is not None:
-            if not filename.is_file() or filename.stat().st_size > 4 * 1024 * 1024:
+            if (path.startswith("/audio/") and not playable(filename)) or not filename.is_file() or filename.stat().st_size > 4 * 1024 * 1024:
                 self.send_error(404)
                 return
             content_type = {"mp3":"audio/mpeg","webmanifest":"application/manifest+json"}.get(filename.suffix[1:])
             content_type = content_type or mimetypes.guess_type(filename)[0] or "application/octet-stream"
-            self.send_bytes(filename.read_bytes(), content_type)
+            try:
+                body=filename.read_bytes()
+            except OSError:
+                self.send_error(404);return
+            self.send_bytes(body, content_type)
             return
         if path == "/api/export":
             with closing(connect()) as db:
@@ -257,6 +271,7 @@ class Handler(BaseHTTPRequestHandler):
                 result = {**{k:v for k,v in COMMAND_CACHE[1].items() if k!="config"},"receiver":{**status,"mqtt":mqtt.state}}
                 if mode=="INTERNET":
                     provider=collector.station.get("provider","adsb-lol")
+                    result["source_state"]=collector.internet_state(now)
                     result["schedule"]={"at":now,"due":collector.quota_deadline(provider),
                                         "interval":collector.INTERNET.providers[provider].period}
         elif path == "/api/site":
@@ -279,7 +294,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/audio":
             result = [key for key in ("military", "rare", "rescue", "emergency", "favorite",
                                       "startup", "offline", "online", "test")
-                      if (AUDIO / (key + ".mp3")).is_file()]
+                      if playable(AUDIO / (key + ".mp3"))]
         elif path=="/api/days":
             with closing(connect()) as db, db:
                 result=[dict(r) for r in db.execute("SELECT day,count(*) AS aircraft FROM daily GROUP BY day ORDER BY day DESC LIMIT 90")]

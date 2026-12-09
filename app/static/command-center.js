@@ -58,11 +58,12 @@ function hourlyTraffic(root){
     drawing.setAttribute("preserveAspectRatio","none");
     drawing.setAttribute("aria-hidden","true");
     const interactions=el(wrapper,"div",undefined,"cc-activity-hits");
+    const empty=el(wrapper,"small","","cc-activity-empty");empty.hidden=true;
     const times=el(wrapper,"div",undefined,"cc-activity-times");
     const tooltip=el(wrapper,"div",undefined,"cc-traffic-tooltip");tooltip.hidden=true;
     const columns=Array.from({length:24},(_,i)=>{
         const gap=svg(drawing,"rect",{x:i*10,y:1,width:10,height:48});
-        const bar=svg(drawing,"rect",{x:i*10+2,y:49,width:6,height:0,rx:1});
+        const bar=svg(drawing,"rect",{x:i*10+2,y:49,width:6,height:0,rx:1,class:"traffic-bar"});
         const hit=el(interactions,"button",undefined,"traffic-hit");hit.type="button";
         const show=()=>{tooltip.textContent=hit.getAttribute("aria-label");tooltip.hidden=false;};
         const hide=()=>{if(document.activeElement!==hit&&!hit.matches(":hover"))tooltip.hidden=true;};
@@ -76,9 +77,10 @@ function hourlyTraffic(root){
         const date=new Intl.DateTimeFormat("pl-PL",{timeZone:zone,day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",timeZoneName:"short"});
         const max=Math.max(1,...hours.map(h=>h.count));
         times.replaceChildren();
+        empty.hidden=hours.some(h=>h.count>0);empty.textContent=hours.every(h=>h.quality==="online")?"0 samolotów z pozycją":"Brak zapisanych pozycji w oknie 24 h";
         hours.forEach(({at,count,quality},i)=>{
             const {gap,bar,hit}=columns[i];
-            const height=count?Math.max(3,47*count/max):quality==="online"?1:0;
+            const height=count?Math.max(5,47*count/max):quality==="online"?2:0;
             bar.setAttribute("height",height);bar.setAttribute("y",49-height);
             gap.setAttribute("class",quality==="offline"?"traffic-offline":quality==="missing"?"traffic-gap":"traffic-online");
             const status=quality==="offline"?" · Przerwa w połączeniu ze źródłem":quality==="missing"?" · Brak pełnych danych":"";
@@ -164,12 +166,16 @@ function telemetry(root,footer,signal){
             if(signal.aborted)return;
             known=true;
             if(payload.schedule){schedule={...payload.schedule,local:performance.now()};fetched=payload.receiver.last_success;countdown();}
-            receiver.heading.textContent=payload.receiver.error?(internet?"Dostawca niedostępny":"Brak sygnału"):(internet?"Dostawca online":"Odbiornik online");
+            const connection=payload.source_state;
+            const labels={first:"Oczekiwanie na pierwszą migawkę",online:"Dostawca online",empty:"Migawka bez samolotów",
+                stale:"Nieaktualne pozycje",quota:"Ograniczenie API",connection:"Błąd połączenia",write:"Błąd zapisu danych"};
+            receiver.heading.textContent=internet?(labels[connection]||"Stan nieznany"):
+                (payload.receiver.error?"Brak sygnału":"Odbiornik online");
             receiver.heading.title=payload.receiver.error||"";
             if(timing)timing.title=receiver.heading.title;
-            sourceDetail.textContent=internet?(payload.receiver.error||""):
+            sourceDetail.textContent=internet?(connection==="first"?"Próba zgodna z harmonogramem dostawcy":(["online","empty","stale"].includes(connection)?"":payload.receiver.error||"")):
                 Number.isFinite(payload.receiver.messages)?count(payload.receiver.messages)+" wiadomości ADS-B":"";
-            light.classList.toggle("connected",!payload.receiver.error);
+            light.classList.toggle("connected",internet?["online","empty"].includes(connection):!payload.receiver.error);
             last.textContent=payload.receiver.last_success
                 ?(internet?"Pobrano · ":"Ostatni zapis · ")+new Date(payload.receiver.last_success*1000).toLocaleTimeString("pl-PL",{timeStyle:"short",timeZone:payload.traffic_timezone})
                 :"Oczekiwanie na zapis";
@@ -190,7 +196,8 @@ function telemetry(root,footer,signal){
     const timer=setInterval(read,internet?10000:30000);
     signal.addEventListener("abort",()=>clearInterval(timer),{once:true});
     return qty=>{
-        active.textContent=state.connected?count(qty):"—";
+        active.textContent=state.connected||state.snapshotStale?count(qty):"—";
+        traffic.heading.textContent=state.snapshotStale?"Ostatnia migawka":"Ruch na żywo";
         if(state.connected!==undefined){
             if(!internet)receiver.heading.textContent=state.connected?"Odbiornik online":"Brak sygnału";
             if(!internet)light.classList.toggle("connected",Boolean(state.connected));
@@ -463,13 +470,14 @@ export function radar(root,signal){
             item.display=p;
             const transform="translate("+x.toFixed(2)+" "+y.toFixed(2)+")";
             const heading="rotate("+Math.round(p.course-settings.rotation)+") scale(.88)";
-            const stale=p.age>25;
+            const stale=p.age>25||state.snapshotStale;
             const key=[transform,heading,stale,p.estimated].join("|");
             if(node.drawn===key)continue;
             node.drawn=key;
             node.marker.setAttribute("transform",transform);
             node.symbol.setAttribute("transform",heading);
             node.marker.classList.toggle("radar-stale",stale);
+            node.marker.setAttribute("aria-label",(node.plane.flight||hex)+(stale?" · nieaktualna pozycja":""));
             if(node.forecast){
                 node.forecast.setAttribute("x2",x);node.forecast.setAttribute("y2",y);
                 node.forecast.setAttribute("visibility",p.estimated?"visible":"hidden");

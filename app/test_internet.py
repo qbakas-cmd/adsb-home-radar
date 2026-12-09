@@ -9,7 +9,7 @@ import collector
 import collection
 import operations
 import station_config
-from internet_sources import InternetCache, SourceUnavailable, aircraft_snapshot
+from internet_sources import InternetCache, PollPending, SourceUnavailable, aircraft_snapshot
 import test_community
 from http.server import ThreadingHTTPServer
 import server
@@ -57,7 +57,7 @@ class InternetCacheTests(unittest.TestCase):
         self.assertIs(self.cache.read(CONFIG),snapshot)
         self.assertEqual(self.provider.calls,1)
         self.now += 199
-        with self.assertRaises(SourceUnavailable):
+        with self.assertRaises(PollPending):
             self.make_cache().read(CONFIG)
         self.now += 1
         self.provider.error = HTTPError("https://example.invalid",429,"quota",{"Retry-After":"750"},BytesIO())
@@ -111,6 +111,9 @@ class InternetIntegrationTests(unittest.TestCase):
         self.assertEqual(request("/api/setup/test",CONFIG)["count"],1)
         self.assertEqual(request("/api/setup/save",{"config":CONFIG})["mode"],"INTERNET")
         self.assertEqual(provider.calls,1)
+        first=request("/api/feed")
+        self.assertEqual(first["source_state"],"first")
+        self.assertEqual(first["aircraft"],[])
         snapshot=cache.read(CONFIG)
         collector.ingest(snapshot,snapshot["fetched"],mode="INTERNET")
         visible=request("/api/live")[0]
@@ -127,7 +130,17 @@ class InternetIntegrationTests(unittest.TestCase):
         with closing(collector.connect("INTERNET")) as db, db:
             collection.sync(db,time.time())
             total=collection.profile(db)
+        collector.status.update(source_failure="quota",error="HTTP 429")
+        limited=request("/api/feed")
+        self.assertTrue(limited["stale"])
+        self.assertEqual(limited["source_state"],"quota")
+        self.assertEqual(limited["aircraft"][0]["hex"],"a0b001")
+        with patch.object(collector.time,"time",return_value=snapshot["fetched"]+601):
+            self.assertEqual(collector.current_feed()["aircraft"],[])
+        collector.status["last_success"]=None
+        collector.station={"mode":"LOCAL","timezone":"UTC"}
         collector.init()
+        self.assertEqual(request("/api/feed")["aircraft"][0]["hex"],"a0b001")
         self.assertEqual(request("/api/setup")["mode"],"INTERNET")
         self.assertEqual(request("/api/visual-map?period=1h&mode=density")["samples"],1)
         local={**CONFIG,"mode":"LOCAL","feed":receiver,"name":"Własny odbiornik"}
