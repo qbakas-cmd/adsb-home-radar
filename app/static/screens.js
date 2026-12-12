@@ -43,6 +43,37 @@ export function skyview(root,signal){
     small(panel,"Panorama jest ilustracją Beskidów. Pozycje samolotów wynikają z geometrii odbioru. Model nie uwzględnia przesłaniania przez teren.");
     return update;
 }
+async function identificationPanel(root,signal){
+    const panel=section(root,"Jakość identyfikacji");
+    small(panel,"Cała kolekcja aktywnego źródła. Procenty dotyczą wszystkich wykrytych adresów ICAO.");
+    const body=el(panel,"div");
+    const descriptions={conflict:"Sprzeczne dane",operator:"Brak operatora",
+        type:"Brak typu ICAO",operator_and_type:"Brak operatora i typu ICAO"};
+    async function load(page){
+        const report=await get("/api/identification?page="+page,signal);
+        signal.throwIfAborted();body.replaceChildren();
+        const labels=[
+            ["Unikalne ICAO",report.airframes],["Z callsignem",report.callsigns],
+            ["Z operatorem",report.known_airline+" · "+report.airline_pct+"%"],
+            ["Unikalni operatorzy",report.airlines],["Typy ICAO",report.types],
+            ["Z rozpoznanym typem",report.known_model+" · "+report.model_pct+"%"],
+            ["Oczekujące identyfikacje",report.pending],["Konflikty danych",report.conflicts],
+            ["Nieudane ostatnie próby",report.failed]
+        ];
+        table(body,["Metryka","Wartość"],labels);
+        const detail=el(body,"details");detail.open=page>1;
+        el(detail,"summary","Braki i konflikty identyfikacji");
+        table(detail,["ICAO HEX","Callsign","Rejestracja","Typ z odbioru","Ostatnia obserwacja","Źródło","Przyczyna","Kolejna próba"],
+            report.rows.map(row=>[row.hex,row.callsign||"—",row.registration||"—",row.received_type||"—",
+                date(row.last),report.source,message(descriptions[row.reason]),
+                !report.enrichment?message("Wyłączona"):row.due>Date.now()/1000?date(row.due):message("W kolejce")]));
+        if(page>1||report.more){
+            button(detail,"Poprzednia",()=>load(page-1).catch(()=>fail(panel))).disabled=page===1;
+            button(detail,"Następna",()=>load(page+1).catch(()=>fail(panel))).disabled=!report.more;
+        }
+    }
+    await load(1);
+}
 export async function diagnostics(root,signal){
     const [health,audio]=await Promise.all([get("/api/station",signal),get("/api/audio",signal)]);signal.throwIfAborted();
     const internet=state.mode==="INTERNET";
@@ -77,6 +108,7 @@ export async function diagnostics(root,signal){
     const demoButtons=el(logs,"div",undefined,"controls");
     for(const key of ["military","rare","rescue","emergency","favorite"])button(demoButtons,"DEMO · "+voices[key],()=>demo(key));
     button(demoButtons,"DEMO · Przelot na radarze",()=>state.startDemo?.());
+    await identificationPanel(root,signal).catch(()=>{if(!signal.aborted)fail(root);});
     if(internet)return;
     const cpa=section(root,"Prognozowane zbliżenia · 15 minut");
     cpa.parentElement.style.marginTop="12px";

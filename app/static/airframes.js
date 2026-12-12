@@ -72,14 +72,17 @@ export function identify(value, fallback={}){
     const hex=value.hex||fallback.hex||"";
     const call=(value.flight||value.callsign||fallback.flight||fallback.callsign||"").trim();
     const rawCode=String(value.airline||value.operator_icao||fallback.airline||"").toUpperCase();
-    const observed=call.match(/^([A-Z]{3})\d/i)?.[1]?.toUpperCase();
-    const code=Object.hasOwn(carriers,observed)?observed:/^[A-Z]{3}$/.test(rawCode)?rawCode:observed;
+    const observed=call.match(/^([A-Z]{3})[0-9][A-Z0-9]*$/i)?.[1]?.toUpperCase();
+    const code=observed||(/^[A-Z]{3}$/.test(rawCode)&&rawCode!=="UNK"?rawCode:undefined);
     const carrier=carriers[code];
-    const aircraftType=plane=>plane.icao_type||plane.t||(/^[A-Z0-9]{2,6}$/.test(plane.type??"")?plane.type:"");
+    const aircraftType=plane=>{
+        const type=String(plane.icao_type||plane.t||plane.type||"").trim().toUpperCase();
+        return /^[A-Z][A-Z0-9]{1,3}$/.test(type)&&!["UNKN","UNK","NULL","NONE","ZZZZ","TBD"].includes(type)?type:"";
+    };
     const type=aircraftType(value)||aircraftType(fallback);
     return {hex,call:call||hex.toUpperCase(), registration:value.registration||value.r||fallback.registration||fallback.r||"",
         model:value.model||value.desc||fallback.model||fallback.desc||(Object.hasOwn(typeModels,type)?typeModels[type]:""), type,
-        operator:value.operator||fallback.operator||carrier?.[0]||code||"", code, domain:carrier?.[1]};
+        operator:carrier?.[0]||(!observed||observed===rawCode?(value.operator||fallback.operator):"")||code||"", code, domain:carrier?.[1]};
 }
 export function airlineBadge(root,id){
     const badge=el(root,"span",undefined,"airline-badge");

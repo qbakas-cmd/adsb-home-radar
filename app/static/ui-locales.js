@@ -112,5 +112,16 @@ Object.assign(english,{
     "Unikalne egzemplarze":"Unique aircraft","Unikalne egzemplarze · poprzedni okres":"Unique aircraft · previous period",
     "Lot wojskowy":"Military flight","Rzadki samolot":"Rare aircraft","Lot ratunkowy":"Rescue flight",
     "Kod awaryjny":"Emergency code","Ulubiony samolot":"Favourite aircraft","Uruchomienie":"Startup",
-    "Utrata odbioru":"Source disconnected","Powrót odbioru":"Source reconnected","Komunikat testowy":"Test announcement"
+    "Utrata odbioru":"Source disconnected","Powrót odbioru":"Source reconnected","Komunikat testowy":"Test announcement",
+    "Jakość identyfikacji":"Identification quality",
+    "Cała kolekcja aktywnego źródła. Procenty dotyczą wszystkich wykrytych adresów ICAO.":"Entire collection for the active source. Percentages use all detected ICAO addresses.",
+    "Unikalne ICAO":"Unique ICAO addresses","Z callsignem":"With a callsign","Z operatorem":"With an operator",
+    "Unikalni operatorzy":"Unique operators","Typy ICAO":"ICAO types","Z rozpoznanym typem":"With a recognised type",
+    "Oczekujące identyfikacje":"Pending lookups","Konflikty danych":"Conflicting data",
+    "Nieudane ostatnie próby":"Failed last lookups","Braki i konflikty identyfikacji":"Missing and conflicting identification",
+    "Typ z odbioru":"Received type","Kolejna próba":"Next attempt","W kolejce":"Queued","Wyłączona":"Disabled",
+    "Sprzeczne dane":"Conflicting data","Brak operatora":"Operator missing","Brak typu ICAO":"ICAO type missing",
+    "Brak operatora i typu ICAO":"Operator and ICAO type missing",
+    "Przeloty bez przypisanego operatora":"Flights without an assigned operator",
+    "Samolot może należeć do kilku pozycji rankingu przewoźników. Przeloty bez wiarygodnego przypisania pozostają w sumach ogólnych.":"An aircraft may appear under several operators. Flights without a reliable operator assignment remain in the overall totals."
 });

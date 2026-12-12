@@ -181,12 +181,13 @@ function grouped(root,title,rows,key,metric,open,signal,offset){
     if(!rows.length){el(panel,"p","Brak zapisanych danych.","muted");return;}
     function entry(root,row){
         const action=button(root,undefined,()=>open(key,row),"plain-link ranking-entry");
+        const model=key==="models"?identify({type:row.label,model:row.model}).model:"";
         if(row.hex){
             el(action,"span",item(row));
             if(row.model||row.type)el(action,"span",row.model||row.type,"ranking-model-code");
         }else if(key==="airlines")airlineBadge(action,identify({hex:"",airline:row.label,operator:name(row.label)}));
-        else if(key==="models"&&row.model&&row.model.toUpperCase()!==row.label.toUpperCase()){
-            el(action,"span",row.model);
+        else if(model&&model.toUpperCase()!==row.label.toUpperCase()){
+            el(action,"span",model);
             el(action,"span",row.label,"ranking-model-code");
         }else{
             flag(action,row.country_code);
@@ -257,6 +258,7 @@ export async function ranking(root,signal){
     el(help,"summary","Jak liczymy egzemplarze i przeloty?");
     el(help,"p","Unikalny egzemplarz to jeden ICAO HEX. Przelot oznacza sesję odbioru. Nową liczymy po co najmniej 30 minutach przerwy w odbiorze tego samego adresu. To statystyka stacji, a nie potwierdzony lot handlowy.");
     el(help,"p","Przelot przypisujemy do dnia rozpoczęcia. Egzemplarz nadal odbierany po północy pojawi się w liczniku „Unikalne dziś”.");
+    el(help,"p","Samolot może należeć do kilku pozycji rankingu przewoźników. Przeloty bez wiarygodnego przypisania pozostają w sumach ogólnych.");
     const body=el(root,"div",undefined,"collection-rank-body");
     const archive=el(root,"details",undefined,"panel ranking-help");
     el(archive,"summary","Postęp kolekcji i nowe zdobycze");
@@ -295,6 +297,10 @@ export async function ranking(root,signal){
                     el(controls,"span","Strona "+page);
                     button(controls,"Następna",()=>{page++;void load();}).disabled=!data.more;
                 }
+            }
+            if(view==="airlines"&&data.unassigned_operator?.flights_total){
+                const note=el(body,"p","Przeloty bez przypisanego operatora","ranking-note muted");
+                el(note,"strong"," · "+number(data.unassigned_operator.flights_total));
             }
             if(view==="countries"){
                 const unknown=section(body,"Kraj nieustalony");

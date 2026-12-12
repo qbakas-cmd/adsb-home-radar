@@ -386,12 +386,16 @@ class Handler(BaseHTTPRequestHandler):
                     UNION SELECT hex FROM favorites
                 )
                 SELECT ids.hex,COALESCE(c.first,s.first) first,max(COALESCE(c.last,0),COALESCE(s.last,0)) last,
-                    s.days,s.max_alt_ft,s.max_speed_kt,c.registration,c.model,c.type,c.military,c.visits,
+                    s.days,s.max_alt_ft,s.max_speed_kt,coalesce(nullif(c.registration,''),i.registration) registration,
+                    coalesce(nullif(c.model,''),CASE WHEN aircraft_type(c.type)='' OR aircraft_type(c.type)=aircraft_type(i.type) THEN i.model END) model,
+                    coalesce(nullif(aircraft_type(c.type),''),aircraft_type(i.type)) type,c.military,
+                    coalesce(flights.sessions,c.visits,0) visits,
                     f.hex IS NOT NULL favorite
                 FROM ids LEFT JOIN stats s USING(hex) LEFT JOIN aircraft_catalog c USING(hex)
-                LEFT JOIN favorites f USING(hex) ORDER BY favorite DESC,last DESC LIMIT 1000""")]
+                LEFT JOIN favorites f USING(hex) LEFT JOIN aircraft_identity i USING(hex)
+                LEFT JOIN collection_sessions flights USING(hex) ORDER BY favorite DESC,last DESC LIMIT 1000""")]
         elif path in ("/api/intelligence","/api/replay-search","/api/sessions","/api/replay-export",
-                      "/api/traffic-replay","/api/antenna-history","/api/station"):
+                      "/api/traffic-replay","/api/antenna-history","/api/station","/api/identification"):
             query=parse_qs(url.query)
             param=lambda key,default="": query.get(key,[default])[0]
             now=time.time()
@@ -401,6 +405,8 @@ class Handler(BaseHTTPRequestHandler):
                         days=int(param("days","7"))
                         if days not in (1,7,30): raise ValueError()
                         result=intelligence.period_stats(db,now,collector.TZ,days)
+                    elif path=="/api/identification":
+                        result=collection.identification_report(db,now,mode,collector.metadata.enabled(),int(param("page","1")))
                     elif path=="/api/station":
                         result={**intelligence.diagnostics(collector.database_path(mode)),**status,
                                 "mqtt":mqtt.state,"sqlite":"ok","retention_days":min(30,collector.RETENTION_DAYS or 30) if mode_scope.get()=="INTERNET" else collector.RETENTION_DAYS,

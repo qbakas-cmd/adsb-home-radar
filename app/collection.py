@@ -5,7 +5,8 @@ import re
 import time
 from datetime import datetime, timedelta
 
-from operations import site
+from operations import site, upsert_catalog
+from identification import FLIGHT_GAP_SECONDS, flight_operator
 from aircraft_countries import classify, country, name as country_name
 
 XP = {"airframe": 10, "model": 25, "airline": 30, "helicopter": 40,
@@ -44,6 +45,12 @@ def init(db):
         site TEXT PRIMARY KEY, peak REAL NOT NULL) WITHOUT ROWID""")
     db.execute("""CREATE TABLE IF NOT EXISTS collection_session_events (
         started REAL NOT NULL, hex TEXT NOT NULL, PRIMARY KEY(started,hex)) WITHOUT ROWID""")
+    columns = {row[1] for row in db.execute("PRAGMA table_info(collection_session_events)")}
+    for name, kind in (("last_seen", "REAL"), ("callsign", "TEXT"), ("airline", "TEXT"),
+                       ("type", "TEXT"), ("registration", "TEXT"), ("identity_source", "TEXT")):
+        if name not in columns:
+            db.execute(f"ALTER TABLE collection_session_events ADD COLUMN {name} {kind}")
+    db.execute("CREATE INDEX IF NOT EXISTS collection_events_hex ON collection_session_events(hex, started DESC)")
     migrated = db.execute("INSERT OR IGNORE INTO visual_migrations VALUES ('collection-092')").rowcount
     if not migrated:
         return
@@ -80,20 +87,52 @@ def queue(db, codes):
                    ((code,) for code in codes if code != "000000"))
 
 
-def detect(db, rows, timestamp, hour):
-    codes = {row[1] for row in rows}
-    db.executemany("""INSERT OR IGNORE INTO collection_session_events(started,hex)
-        SELECT ?,? WHERE NOT EXISTS (SELECT 1 FROM collection_sessions
-            WHERE hex=? AND sessions>0 AND last_seen IS NOT NULL AND ?<last_seen+1800)""",
-        ((timestamp, code, code, timestamp) for code in codes))
-    db.executemany("""INSERT INTO collection_sessions VALUES (?,?,1,?)
-        ON CONFLICT(hex) DO UPDATE SET
-          sessions=CASE WHEN sessions=0 OR last_seen IS NULL OR excluded.last_seen>=last_seen+1800
-                        THEN sessions+1 ELSE sessions END,
-          last_seen=max(COALESCE(last_seen,0),excluded.last_seen),
-          night=max(night,excluded.night)""",
-        ((code,timestamp,int(hour>=22 or hour<6)) for code in codes))
-    queue(db,codes)
+def detect(db, planes, timezone):
+    planes = list(planes)
+    catalog_entries = []
+    observed_codes = []
+    previous = {}
+    for start in range(0, len(planes), 400):
+        keys = [plane["hex"] for plane in planes[start:start+400]]
+        placeholders = ",".join("?" for _ in keys)
+        previous.update((row["hex"], (row["last_seen"], row["sessions"])) for row in db.execute(
+            f"SELECT * FROM collection_sessions WHERE hex IN ({placeholders})", keys))
+    for plane in planes:
+        code, at = plane["hex"], plane["seen_at"]
+        last = previous.get(code)
+        if last and last[0] is not None and at < last[0]:
+            continue
+        new = not last or not last[1] or last[0] is None or at - last[0] >= FLIGHT_GAP_SECONDS
+        call = plane["flight"]
+        airline = flight_operator(call)
+        hour = datetime.fromtimestamp(at, timezone).hour
+        fields = (at, call or None, airline or None, plane["t"] or None, plane.get("r") or None,
+                  "callsign" if airline else "unresolved")
+        if new:
+            db.execute("""INSERT INTO collection_session_events
+                (started,hex,last_seen,callsign,airline,type,registration,identity_source)
+                VALUES (?,?,?,?,?,?,?,?)""", (at, code, *fields))
+        else:
+            # First identifiable airline wins within one continuous reception.
+            # Pre-migration events have no evidence tied to their specific flight.
+            db.execute("""UPDATE collection_session_events SET last_seen=?,
+                callsign=CASE WHEN airline IS NULL THEN coalesce(?,callsign) ELSE callsign END,
+                airline=coalesce(airline,?), type=coalesce(type,?), registration=coalesce(registration,?),
+                identity_source=CASE WHEN airline IS NULL THEN ? ELSE identity_source END
+                WHERE hex=? AND started=(SELECT max(started) FROM collection_session_events WHERE hex=?)
+                    AND last_seen IS NOT NULL AND (? > last_seen OR airline IS NULL)""",
+                (*fields, code, code, at))
+        sessions = (last[1] if last else 0) + int(new)
+        db.execute("""INSERT INTO collection_sessions VALUES (?,?,?,?)
+            ON CONFLICT(hex) DO UPDATE SET last_seen=excluded.last_seen,sessions=excluded.sessions,
+            night=max(night,excluded.night)""", (code, at, sessions, int(hour>=22 or hour<6)))
+        flags = plane.get("dbFlags")
+        military = int(type(flags) in (float, int) and bool(int(flags) & 1))
+        catalog_entries.append((code, plane.get("r") or "", plane.get("desc") or "", plane["t"], military,
+                                sessions, at, at))
+        observed_codes.append(code)
+    upsert_catalog(db, catalog_entries)
+    queue(db, observed_codes)
 
 
 def award(db, kind, key, earned, code=None):
@@ -134,13 +173,10 @@ def award_range(db, origin, distance, timestamp):
 
 IDENTITY = """SELECT c.hex,c.first,c.last,coalesce(s.sessions,0) sessions,coalesce(s.night,0) night,
     COALESCE(NULLIF(i.registration,''),c.registration,'') registration,
-    COALESCE(NULLIF(i.type,''),c.type,'') type,
-    COALESCE(NULLIF(i.model,''),c.model,'') model,
-    COALESCE(NULLIF(i.airline,''),(
-       SELECT CASE WHEN upper(substr(d.callsign,1,3)) GLOB '[A-Z][A-Z][A-Z]'
-           AND substr(d.callsign,4,1) GLOB '[0-9]' THEN upper(substr(d.callsign,1,3)) ELSE '' END
-       FROM daily d WHERE hex=c.hex ORDER BY day DESC LIMIT 1
-    ),'') airline,
+    COALESCE(NULLIF(aircraft_type(c.type),''),aircraft_type(i.type)) type,
+    COALESCE(NULLIF(c.model,''),CASE WHEN aircraft_type(c.type)='' OR aircraft_type(c.type)=aircraft_type(i.type) THEN i.model END,'') model,
+    COALESCE(NULLIF((SELECT flight_operator(d.callsign) FROM daily d
+        WHERE hex=c.hex ORDER BY day DESC LIMIT 1),''),operator_code(i.airline)) airline,
     max(COALESCE(c.military,0),COALESCE(i.military,0)) military
     FROM aircraft_catalog c LEFT JOIN collection_sessions s USING(hex)
     LEFT JOIN aircraft_identity i USING(hex)"""
@@ -214,6 +250,21 @@ RANKING_GROUPS = {"airlines":"airline", "models":"type", "countries":"country"}
 RANKING_METRICS = ("airframes", "detected_today", "flights_today", "flights_total")
 
 
+def operators_in_period(db, first_day, last_day, start, end):
+    return [dict(row) for row in db.execute("""WITH identified AS (
+            SELECT DISTINCT hex,airline FROM collection_session_events
+            WHERE airline IS NOT NULL AND started<? AND last_seen>=?
+        ), operators AS (
+            SELECT * FROM identified UNION ALL
+            SELECT d.hex,coalesce(nullif(flight_operator(d.callsign),''),operator_code(i.airline)) airline
+            FROM daily d LEFT JOIN aircraft_identity i USING(hex)
+            WHERE d.day BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM identified WHERE hex=d.hex)
+        )
+        SELECT airline label,count(DISTINCT hex) total FROM operators
+        WHERE airline!='' GROUP BY airline ORDER BY total DESC,airline""",
+        (end,start,first_day,last_day))]
+
+
 def ranking(db, now, timezone, metric="airframes", group=None, label=None, page=1, view=None, size=10):
     if (metric not in RANKING_METRICS or page < 1 or page > 10000
             or (group is None) != (label is None)
@@ -245,13 +296,29 @@ def ranking(db, now, timezone, metric="airframes", group=None, label=None, page=
         FROM items LEFT JOIN daily d ON d.hex=items.hex AND d.day=?
         LEFT JOIN flights ON flights.hex=items.hex LEFT JOIN aircraft_identity i ON i.hex=items.hex
     """, (midnight,tomorrow,today.isoformat()))
+    if group == "airlines" or (group is None and view in (None, "airlines")):
+        db.execute("""CREATE TEMP TABLE ranking_airlines AS WITH history AS (
+            SELECT hex,airline,count(*) flights_total,
+                sum(started>=:midnight AND started<:tomorrow) flights_today,
+                max(started<:tomorrow AND last_seen>=:midnight) detected_today
+            FROM collection_session_events WHERE airline IS NOT NULL GROUP BY hex,airline
+        ), members AS (
+            SELECT hex,airline FROM history UNION SELECT hex,airline FROM ranking_aircraft WHERE airline!=''
+        )
+        SELECT a.hex,a.registration,a.model,a.type,m.airline,a.first,a.last,
+            NULL operator,a.country,a.country_code,a.allocation_code,a.country_reason,1 airframes,
+            coalesce(h.detected_today,0) detected_today,coalesce(h.flights_today,0) flights_today,
+            coalesce(h.flights_total,0) flights_total
+        FROM members m JOIN ranking_aircraft a USING(hex) LEFT JOIN history h USING(hex,airline)
+        """, {"midnight": midnight, "tomorrow": tomorrow})
     try:
         if group is not None:
             predicate = f" WHERE {RANKING_GROUPS[group]}=?"
-            total = db.execute("SELECT count(*) FROM ranking_aircraft"+predicate,(label,)).fetchone()[0]
+            table = "ranking_airlines" if group=="airlines" else "ranking_aircraft"
+            total = db.execute(f"SELECT count(*) FROM {table}"+predicate,(label,)).fetchone()[0]
             pages = max(1, (total+23)//24)
             page = min(page,pages)
-            rows = db.execute("SELECT * FROM ranking_aircraft"+predicate+
+            rows = db.execute(f"SELECT * FROM {table}"+predicate+
                               f" ORDER BY {metric} DESC,flights_total DESC,last DESC,hex LIMIT 24 OFFSET ?",
                               (label,(page-1)*24))
             return {"rows":[{**dict(row),"allocation_country":country_name(row["allocation_code"])}
@@ -266,10 +333,11 @@ def ranking(db, now, timezone, metric="airframes", group=None, label=None, page=
                 continue
             descriptor = {"models":",max(nullif(trim(model),'')) model,min(hex) representative_hex",
                           "countries":",max(country_code) country_code"}.get(key,"")
+            table = "ranking_airlines" if key=="airlines" else "ranking_aircraft"
             criteria = "country_code IS NOT NULL" if key == "countries" else f"{expression}!=''"
             rows = [dict(row) for row in db.execute(f"""
                 SELECT {expression} label,{totals}{descriptor}
-                FROM ranking_aircraft WHERE {criteria} GROUP BY label
+                FROM {table} WHERE {criteria} GROUP BY label
                 ORDER BY {metric} DESC,airframes DESC,flights_total DESC,label LIMIT ? OFFSET ?""",(limit,offset))]
             groups[key] = rows[:size] if view else rows
             more |= bool(view and len(rows)>size)
@@ -282,6 +350,11 @@ def ranking(db, now, timezone, metric="airframes", group=None, label=None, page=
                 SELECT * FROM ranking_aircraft {predicate} ORDER BY {ordering} LIMIT ? OFFSET ?""",(limit,offset))]
             groups[key] = rows[:size] if view else rows
             more |= bool(view and len(rows)>size)
+        if view in (None, "airlines"):
+            assigned = db.execute("SELECT coalesce(sum(flights_total),0),coalesce(sum(flights_today),0) FROM ranking_airlines").fetchone()
+            overall = db.execute("SELECT coalesce(sum(flights_total),0),coalesce(sum(flights_today),0) FROM ranking_aircraft").fetchone()
+            groups["unassigned_operator"] = {"flights_total": max(0,overall[0]-assigned[0]),
+                                              "flights_today": max(0,overall[1]-assigned[1])}
         if view in (None,"countries"):
             groups["unknown_country"] = dict(db.execute(f"""
                 SELECT 'Nieustalony' label,{totals} FROM ranking_aircraft WHERE country_code IS NULL""").fetchone())
@@ -308,4 +381,44 @@ def ranking(db, now, timezone, metric="airframes", group=None, label=None, page=
                               ((earliest+timedelta(days=i)).isoformat() for i in range(30))]
         return groups
     finally:
+        db.execute("DROP TABLE IF EXISTS ranking_airlines")
         db.execute("DROP TABLE ranking_aircraft")
+
+
+def identification_report(db, now, source, enrichment, page=1):
+    if not 1 <= page <= 10000:
+        raise ValueError("Invalid page")
+    query = """WITH observed AS (
+        SELECT c.hex,c.last,c.registration,c.type received_type,i.registration registered,
+               aircraft_type(c.type) feed_type,aircraft_type(i.type) metadata_type,
+               operator_code(i.airline) metadata_airline,i.due,i.lookup_status,
+               coalesce((SELECT callsign FROM daily d WHERE d.hex=c.hex AND callsign!=''
+                         ORDER BY day DESC LIMIT 1),'') callsign
+        FROM aircraft_catalog c LEFT JOIN aircraft_identity i USING(hex)
+        WHERE c.first IS NOT NULL AND c.hex!='000000'
+    ), resolved AS (
+        SELECT *,coalesce(nullif(flight_operator(callsign),''),metadata_airline,'') airline,
+            coalesce(nullif(feed_type,''),metadata_type,'') model_type,
+            (feed_type!='' AND metadata_type!='' AND feed_type!=metadata_type)
+              OR (flight_operator(callsign)!='' AND metadata_airline!=''
+                  AND flight_operator(callsign)!=metadata_airline) conflict
+        FROM observed
+    ) """
+    counts = dict(db.execute(query+"""SELECT count(*) airframes,
+        count(nullif(callsign,'')) callsigns,count(nullif(airline,'')) known_airline,
+        count(DISTINCT nullif(airline,'')) airlines,count(DISTINCT nullif(model_type,'')) types,
+        count(nullif(model_type,'')) known_model,count(CASE WHEN conflict THEN 1 END) conflicts,
+        count(CASE WHEN coalesce(due,0)<=? THEN 1 END) pending,
+        count(CASE WHEN lookup_status='failed' THEN 1 END) failed FROM resolved""", (now,)).fetchone())
+    if not enrichment:
+        counts["pending"] = 0
+    rows = [dict(row) for row in db.execute(query+"""SELECT hex,last,callsign,
+            coalesce(nullif(registration,''),registered,'') registration,received_type,conflict,due,lookup_status,
+            CASE WHEN conflict THEN 'conflict' WHEN airline='' AND model_type='' THEN 'operator_and_type'
+                 WHEN airline='' THEN 'operator' ELSE 'type' END reason
+        FROM resolved WHERE airline='' OR model_type='' OR conflict
+        ORDER BY last DESC,hex LIMIT 26 OFFSET ?""", ((page-1)*25,))]
+    return {**counts, "scope":"collection", "source":source, "enrichment":enrichment,
+            "model_pct":round(100*counts["known_model"]/max(1,counts["airframes"]),1),
+            "airline_pct":round(100*counts["known_airline"]/max(1,counts["airframes"]),1),
+            "rows":rows[:25],"more":len(rows)>25,"page":page}

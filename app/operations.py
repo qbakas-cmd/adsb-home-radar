@@ -1,5 +1,6 @@
 """Shared aircraft catalog, receiver geometry and migration from the frame."""
 import math
+from identification import FLIGHT_GAP_SECONDS, flight_operator, register_sql
 import re
 from datetime import date
 
@@ -102,6 +103,7 @@ def text(value, limit=160):
 
 
 def init(db):
+    register_sql(db)
     record_schema(db)
     db.execute("""CREATE TABLE IF NOT EXISTS aircraft_catalog (
         hex TEXT PRIMARY KEY, registration TEXT NOT NULL, model TEXT NOT NULL,
@@ -146,14 +148,15 @@ def coverage(db):
 
 
 def upsert_catalog(db, entries):
-    db.executemany("""INSERT INTO aircraft_catalog VALUES (?,?,?,?,?,?,?,?)
+    db.executemany(f"""INSERT INTO aircraft_catalog VALUES (?,?,?,?,?,?,?,?)
         ON CONFLICT(hex) DO UPDATE SET
         registration=COALESCE(NULLIF(excluded.registration,''),registration),
-        model=COALESCE(NULLIF(excluded.model,''),model),
+        model=CASE WHEN excluded.type!='' AND type!='' AND upper(trim(type))!=excluded.type
+                   THEN excluded.model ELSE coalesce(nullif(excluded.model,''),model) END,
         type=COALESCE(NULLIF(excluded.type,''),type),
         military=max(military,excluded.military),
         visits=CASE WHEN excluded.visits>=0 THEN max(visits,excluded.visits)
-            WHEN visits=0 OR last IS NULL OR excluded.last>last+1800 THEN visits+1 ELSE visits END,
+            WHEN visits=0 OR last IS NULL OR excluded.last>=last+{FLIGHT_GAP_SECONDS} THEN visits+1 ELSE visits END,
         first=min(COALESCE(first,excluded.first),excluded.first),
         last=max(COALESCE(last,excluded.last),excluded.last)""", entries)
 
@@ -167,12 +170,9 @@ def observe(db, aircraft, now, day, hour, coverage_enabled=True):
     origin = site(db)
     start = math.radians(origin["lat"])
     cells = {}
-    entries, summary = [], []
+    by_hex = {plane["hex"]: plane for plane in aircraft}
+    summary = []
     for plane in aircraft:
-        flags = plane.get("dbFlags")
-        military = int(isinstance(flags, (float, int)) and bool(int(flags) & 1))
-        entries.append((plane["hex"], text(plane.get("r")), text(plane.get("desc")),
-                        text(plane.get("t"), 12), military, -1, now, now))
         alt = plane.get("alt_geom", plane.get("alt_baro"))
         lat = math.radians(plane["lat"])
         delta = math.radians(plane["lon"] - origin["lon"])
@@ -186,7 +186,7 @@ def observe(db, aircraft, now, day, hour, coverage_enabled=True):
         slow = speed if numeric(speed,20,2000) and numeric(alt,-3000,100000) else None
         callsign = text(plane.get("flight"), 16)
         # Keep the operator code even when network enrichment is unavailable.
-        airline = callsign[:3] if re.fullmatch(r"[A-Z]{3}[0-9][A-Z0-9]*", callsign) else ""
+        airline = flight_operator(callsign)
         summary.append((day,plane["hex"],callsign,distance,slow,hour,heading,airline,None))
         if not coverage_enabled or not numeric(alt, -3000, 100000):
             continue
@@ -194,10 +194,6 @@ def observe(db, aircraft, now, day, hour, coverage_enabled=True):
         band = min(3, max(0, int(alt * .3048 // 3000)))
         key = (sector, band)
         cells[key] = max(cells.get(key, 0), distance)
-    # First observation counts as one visit. A sentinel handles subsequent observations.
-    db.executemany("INSERT OR IGNORE INTO aircraft_catalog VALUES (?,?,?,?,?,1,?,?)",
-                   ((h,r,m,t,f,first,last) for h,r,m,t,f,_,first,last in entries))
-    upsert_catalog(db, entries)
     save_summary(db, summary)
     save_coverage(db, ((origin["lat"], origin["lon"], *key, km) for key, km in cells.items()))
     if cells:
@@ -208,7 +204,7 @@ def observe(db, aircraft, now, day, hour, coverage_enabled=True):
         for row in sorted(summary,key=lambda item:item[3],reverse=True):
             if row[3]<=threshold:
                 break
-            plane = next(p for p in aircraft if p["hex"]==row[1])
+            plane = by_hex[row[1]]
             if not numeric(plane.get("alt_geom",plane.get("alt_baro")),-3000,100000):
                 continue
             prior=db.execute("""SELECT lat,lon,bucket FROM positions WHERE hex=? AND bucket BETWEEN ? AND ?
@@ -222,7 +218,7 @@ def observe(db, aircraft, now, day, hour, coverage_enabled=True):
         if previous is None or winner[3]>=previous+.1:
             db.execute("INSERT OR IGNORE INTO range_record VALUES (?,?,?,?,?)",
                        (day,now,winner[1],winner[2],winner[3]))
-            plane = next(p for p in aircraft if p["hex"]==winner[1])
+            plane = by_hex[winner[1]]
             db.execute("INSERT OR IGNORE INTO range_fix VALUES (?,?,?,?,?,?,?,?,?,?)",
                        (now,plane["hex"],plane["lat"],plane["lon"],plane.get("alt_geom",plane.get("alt_baro")),
                         *(plane.get(key) for key in ("type","nic","nac_p","sil","rssi"))))
