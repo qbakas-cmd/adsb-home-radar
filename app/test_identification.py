@@ -108,6 +108,10 @@ class IdentificationTests(unittest.TestCase):
             collection.sync(db,self.now)
             before=collection.profile(db)
             db.execute("DROP INDEX collection_events_hex")
+            db.execute("DELETE FROM visual_migrations WHERE name='operators-0981'")
+            # This archived flight has no per-flight evidence and conflicting daily reports.
+            db.execute("DELETE FROM range_record")
+            db.execute("UPDATE observation_summary SET callsign='WZZ12'")
             for name in ("last_seen","callsign","airline","type","registration","identity_source"):
                 db.execute(f"ALTER TABLE collection_session_events DROP COLUMN {name}")
             db.execute("ALTER TABLE aircraft_identity DROP COLUMN lookup_status")

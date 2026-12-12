@@ -1,3 +1,4 @@
+import {message} from "./i18n.js";
 import {flag} from "./country-flag.js";
 import {el,button,link,table,control,select,section,date,get,post,chart,state} from "./ui.js";
 import {identify} from "./airframes.js";
@@ -129,6 +130,12 @@ const rankingViews=[["airlines","Przewoźnicy"],["models","Modele"],["countries"
 const countryReasons={missing:"Brak rejestracji",format:"Nieobsługiwany format rejestracji",
     prefix:"Oznaczenie niestandardowe lub prefiks spoza wykazu",shared:"Wspólny prefiks bez jednoznacznego rozróżnienia",
     mismatch:"Kraj rejestracji i przydział ICAO różnią się"};
+function flightCount(root, tag, row, metric, className){
+    const value=el(root,tag,number(row[metric]),className);
+    const estimated=metric==="flights_total"?row.estimated_flights:metric==="flights_today"?row.estimated_today:0;
+    if(estimated)el(value,"small"," · "+message("Szacunkowe")+": "+number(estimated),"muted");
+    return value;
+}
 function groupAircraft(root,key,row,metric,signal){
     const dialog=el(root,"dialog",undefined,"flight-dialog ranking-aircraft-dialog");
     const content=section(dialog,key==="airlines"?name(row.label):row.label);
@@ -161,9 +168,11 @@ function groupAircraft(root,key,row,metric,signal){
                 if(id.operator)airlineBadge(body,id);else el(body,"span","Przewoźnik nieustalony","muted");
                 const facts=el(body,"dl",undefined,"ranking-aircraft-facts");
                 for(const [label,value] of [["Kraj z rejestracji",plane.country],
-                    ["Przydział adresu ICAO",plane.allocation_country],["Przeloty dziś",number(plane.flights_today)],
-                    ["Przeloty łącznie",number(plane.flights_total)],["Pierwsze wykrycie",date(plane.first)],["Ostatnie wykrycie",date(plane.last)]]){
-                    el(facts,"dt",label);el(facts,"dd",value);
+                    ["Przydział adresu ICAO",plane.allocation_country],["Przeloty dziś","flights_today"],
+                    ["Przeloty łącznie","flights_total"],["Pierwsze wykrycie",date(plane.first)],["Ostatnie wykrycie",date(plane.last)]]){
+                    el(facts,"dt",label);
+                    if(value==="flights_today"||value==="flights_total")flightCount(facts,"dd",plane,value);
+                    else el(facts,"dd",value);
                 }
                 if(countryReasons[plane.country_reason])el(body,"small",countryReasons[plane.country_reason],"muted");
                 if(plane.country_reason==="corroborated")el(body,"small","Wspólny znak rejestracyjny rozróżniony przydziałem ICAO.","muted");
@@ -200,7 +209,7 @@ function grouped(root,title,rows,key,metric,open,signal,offset){
             const card=el(podium,"article",undefined,"profile-metric medal-"+(index+1));
             el(card,"strong","#"+(index+1),"ranking-medal");
             entry(card,row);
-            el(card,"strong",number(row[metric]),"ranking-podium-value");
+            flightCount(card,"strong",row,metric,"ranking-podium-value");
             el(card,"small",rankingMetrics.find(([id])=>id===metric)[1]);
             if(row.representative_hex||row.hex){
                 photo(card,identify({...row,hex:row.representative_hex||row.hex,type:row.type||row.label}),{signal});
@@ -234,7 +243,7 @@ function grouped(root,title,rows,key,metric,open,signal,offset){
         const track=el(title,"div",undefined,"ranking-track");
         track.setAttribute("aria-hidden","true");
         el(track,"span").style.width=(row[metric]*100/max)+"%";
-        for(const [key] of rankingMetrics)el(line,"td",number(row[key]),key===metric?"ranking-selected":"");
+        for(const [key] of rankingMetrics)flightCount(line,"td",row,key,key===metric?"ranking-selected":"");
     }
 }
 function list(root,title,rows,dated=false){
@@ -259,6 +268,7 @@ export async function ranking(root,signal){
     el(help,"p","Unikalny egzemplarz to jeden ICAO HEX. Przelot oznacza sesję odbioru. Nową liczymy po co najmniej 30 minutach przerwy w odbiorze tego samego adresu. To statystyka stacji, a nie potwierdzony lot handlowy.");
     el(help,"p","Przelot przypisujemy do dnia rozpoczęcia. Egzemplarz nadal odbierany po północy pojawi się w liczniku „Unikalne dziś”.");
     el(help,"p","Samolot może należeć do kilku pozycji rankingu przewoźników. Przeloty bez wiarygodnego przypisania pozostają w sumach ogólnych.");
+    el(help,"p","Szacunkowe przypisania historyczne są ujęte w sumie i oznaczone osobno.");
     const body=el(root,"div",undefined,"collection-rank-body");
     const archive=el(root,"details",undefined,"panel ranking-help");
     el(archive,"summary","Postęp kolekcji i nowe zdobycze");

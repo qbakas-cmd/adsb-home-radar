@@ -26,6 +26,57 @@ BADGES += tuple((f"{key}-{n}",n,f"{n:,} {label}".replace(","," "))
 BADGES += (("a380",1,"Airbus A380"),("b747",1,"Boeing 747"),("an124",1,"Antonow An-124"))
 
 
+def recover_legacy_operators(db):
+    """Attach evidence to dated legacy events without adding or moving flights."""
+    if not db.execute("INSERT OR IGNORE INTO visual_migrations VALUES ('operators-0981')").rowcount:
+        return
+    db.execute("CREATE INDEX IF NOT EXISTS range_record_hex_observed ON range_record(hex,observed)")
+    db.execute("""
+        WITH legacy AS MATERIALIZED (
+            SELECT hex,started FROM collection_session_events
+            WHERE last_seen IS NULL AND airline IS NULL AND identity_source IS NULL
+        ), evidence AS (
+            SELECT l.hex,l.started,flight_operator(r.callsign) airline,r.callsign,
+                   CASE WHEN r.observed=l.started THEN 1 ELSE 2 END priority
+            FROM legacy l JOIN range_record r ON r.hex=l.hex AND r.observed>=l.started
+                AND r.observed<l.started+:gap
+            WHERE flight_operator(r.callsign)!=''
+              AND NOT EXISTS (
+                 SELECT 1 FROM collection_session_events e WHERE e.hex=l.hex
+                    AND e.started>l.started AND e.started<=r.observed)
+            UNION ALL
+            SELECT l.hex,l.started,flight_operator(d.callsign),d.callsign,3
+            FROM legacy l JOIN daily d ON d.hex=l.hex AND l.started BETWEEN d.first AND d.last
+            LEFT JOIN observation_summary o ON o.day=d.day AND o.hex=d.hex
+            WHERE flight_operator(d.callsign)!=''
+              AND (flight_operator(o.callsign)='' OR flight_operator(o.callsign)=flight_operator(d.callsign))
+              AND NOT EXISTS (
+                 SELECT 1 FROM collection_session_events e WHERE e.hex=l.hex
+                    AND e.started BETWEEN d.first AND d.last AND e.started!=l.started)
+              AND NOT EXISTS (
+                 SELECT 1 FROM collection_session_events e WHERE e.hex=l.hex
+                    AND e.started<d.first AND e.started>d.first-:gap)
+        ), votes AS (
+            SELECT hex,started,min(priority) strength,
+                count(DISTINCT CASE WHEN priority<3 THEN airline END) timed_operators,
+                count(DISTINCT CASE WHEN priority=3 THEN airline END) daily_operators,
+                min(CASE WHEN priority<3 THEN callsign END) timed_call,
+                min(CASE WHEN priority=1 THEN callsign END) exact_call,
+                min(CASE WHEN priority=3 THEN callsign END) daily_call
+            FROM evidence GROUP BY hex,started
+        ), resolved AS (
+            SELECT hex,started,coalesce(exact_call,timed_call,daily_call) callsign,
+                CASE strength WHEN 1 THEN 'legacy-exact' WHEN 2 THEN 'legacy-timed-estimate'
+                     ELSE 'legacy-daily-estimate' END source
+            FROM votes WHERE timed_operators=1 OR (timed_operators=0 AND daily_operators=1)
+        )
+        UPDATE collection_session_events AS event
+        SET callsign=resolved.callsign,airline=flight_operator(resolved.callsign),
+            identity_source=resolved.source
+        FROM resolved WHERE event.hex=resolved.hex AND event.started=resolved.started
+        """, {"gap": FLIGHT_GAP_SECONDS})
+
+
 def init(db):
     db.execute("""CREATE TABLE IF NOT EXISTS collection_sessions (
         hex TEXT PRIMARY KEY, last_seen REAL, sessions INTEGER NOT NULL,
@@ -51,6 +102,7 @@ def init(db):
         if name not in columns:
             db.execute(f"ALTER TABLE collection_session_events ADD COLUMN {name} {kind}")
     db.execute("CREATE INDEX IF NOT EXISTS collection_events_hex ON collection_session_events(hex, started DESC)")
+    recover_legacy_operators(db)
     migrated = db.execute("INSERT OR IGNORE INTO visual_migrations VALUES ('collection-092')").rowcount
     if not migrated:
         return
@@ -253,7 +305,7 @@ RANKING_METRICS = ("airframes", "detected_today", "flights_today", "flights_tota
 def operators_in_period(db, first_day, last_day, start, end):
     return [dict(row) for row in db.execute("""WITH identified AS (
             SELECT DISTINCT hex,airline FROM collection_session_events
-            WHERE airline IS NOT NULL AND started<? AND last_seen>=?
+            WHERE airline IS NOT NULL AND started<? AND coalesce(last_seen,started)>=?
         ), operators AS (
             SELECT * FROM identified UNION ALL
             SELECT d.hex,coalesce(nullif(flight_operator(d.callsign),''),operator_code(i.airline)) airline
@@ -300,7 +352,10 @@ def ranking(db, now, timezone, metric="airframes", group=None, label=None, page=
         db.execute("""CREATE TEMP TABLE ranking_airlines AS WITH history AS (
             SELECT hex,airline,count(*) flights_total,
                 sum(started>=:midnight AND started<:tomorrow) flights_today,
-                max(started<:tomorrow AND last_seen>=:midnight) detected_today
+                max(started<:tomorrow AND coalesce(last_seen,started)>=:midnight) detected_today,
+                sum(identity_source IN ('legacy-timed-estimate','legacy-daily-estimate')) estimated,
+                sum(identity_source IN ('legacy-timed-estimate','legacy-daily-estimate')
+                    AND started>=:midnight AND started<:tomorrow) estimated_today
             FROM collection_session_events WHERE airline IS NOT NULL GROUP BY hex,airline
         ), members AS (
             SELECT hex,airline FROM history UNION SELECT hex,airline FROM ranking_aircraft WHERE airline!=''
@@ -308,7 +363,8 @@ def ranking(db, now, timezone, metric="airframes", group=None, label=None, page=
         SELECT a.hex,a.registration,a.model,a.type,m.airline,a.first,a.last,
             NULL operator,a.country,a.country_code,a.allocation_code,a.country_reason,1 airframes,
             coalesce(h.detected_today,0) detected_today,coalesce(h.flights_today,0) flights_today,
-            coalesce(h.flights_total,0) flights_total
+            coalesce(h.flights_total,0) flights_total,coalesce(h.estimated,0) estimated_flights,
+            coalesce(h.estimated_today,0) estimated_today
         FROM members m JOIN ranking_aircraft a USING(hex) LEFT JOIN history h USING(hex,airline)
         """, {"midnight": midnight, "tomorrow": tomorrow})
     try:
@@ -332,13 +388,19 @@ def ranking(db, now, timezone, metric="airframes", group=None, label=None, page=
             if view and view!=key:
                 continue
             descriptor = {"models":",max(nullif(trim(model),'')) model,min(hex) representative_hex",
-                          "countries":",max(country_code) country_code"}.get(key,"")
+                          "countries":",max(country_code) country_code",
+                          "airlines":",sum(estimated_flights) estimated_flights,sum(estimated_today) estimated_today"}.get(key,"")
             table = "ranking_airlines" if key=="airlines" else "ranking_aircraft"
             criteria = "country_code IS NOT NULL" if key == "countries" else f"{expression}!=''"
             rows = [dict(row) for row in db.execute(f"""
                 SELECT {expression} label,{totals}{descriptor}
                 FROM {table} WHERE {criteria} GROUP BY label
                 ORDER BY {metric} DESC,airframes DESC,flights_total DESC,label LIMIT ? OFFSET ?""",(limit,offset))]
+            if key=="airlines":
+                for row in rows:
+                    for field in ("estimated_flights","estimated_today"):
+                        if not row[field]:
+                            del row[field]
             groups[key] = rows[:size] if view else rows
             more |= bool(view and len(rows)>size)
         for key in ("aircraft","rare"):

@@ -1,7 +1,7 @@
 name: Community installer
 on:
   push:
-    branches: [codex/adsb-community-0.9.5]
+    branches: [codex/adsb-community-0.9.5, codex/ikar1090-0.9.8.1]
     paths: ['app/**', '.github/workflows/community-installer.yml']
 permissions:
   contents: read

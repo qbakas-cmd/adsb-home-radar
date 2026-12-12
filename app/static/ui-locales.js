@@ -113,6 +113,8 @@ Object.assign(english,{
     "Lot wojskowy":"Military flight","Rzadki samolot":"Rare aircraft","Lot ratunkowy":"Rescue flight",
     "Kod awaryjny":"Emergency code","Ulubiony samolot":"Favourite aircraft","Uruchomienie":"Startup",
     "Utrata odbioru":"Source disconnected","Powrót odbioru":"Source reconnected","Komunikat testowy":"Test announcement",
+    "Szacunkowe":"Estimated",
+    "Szacunkowe przypisania historyczne są ujęte w sumie i oznaczone osobno.":"Estimated historical assignments are included in the total and shown separately.",
     "Jakość identyfikacji":"Identification quality",
     "Cała kolekcja aktywnego źródła. Procenty dotyczą wszystkich wykrytych adresów ICAO.":"Entire collection for the active source. Percentages use all detected ICAO addresses.",
     "Unikalne ICAO":"Unique ICAO addresses","Z callsignem":"With a callsign","Z operatorem":"With an operator",
