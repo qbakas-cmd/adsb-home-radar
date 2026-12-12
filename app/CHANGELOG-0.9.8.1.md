@@ -49,7 +49,9 @@ Dodano flydubai (FDB) i Georgian Airways (TGZ). Źródła nazw i domen to
 [IATA flydubai](https://www.iata.org/en/about/members/airline-list/flydubai/474/)
 oraz [IATA Georgian Airways](https://www.iata.org/en/about/members/airline-list/georgian-airways/405/).
 Karty używają istniejącej ścieżki ikon domen z tekstowym fallbackiem.
-Pliki znaków towarowych nie są dołączane do wydania.
+Sprawdzenie ścieżki Google Favicons zwróciło HTTP 200 i PNG dla obu domen.
+Bezpośredni adres ikony flydubai przekroczył limit czasu, a Georgian Airways
+odpowiedział HTTP 404. Pliki znaków towarowych nie są dołączane do wydania.
 
 ## Aktualizacja testowa
 
