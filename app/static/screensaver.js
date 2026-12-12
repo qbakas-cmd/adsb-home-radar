@@ -35,12 +35,15 @@ export function screensaver(){
         icon.replaceChildren();
         const valid=weather&&now-weather.at<3600000?weather.current:null;
         if(!valid){
+            delete overlay.dataset.skyTime;
             temperature.textContent="—";
             weatherNote.textContent=weatherPending?t("saver.loading"):t("saver.unavailable");
             return;
         }
         temperature.textContent=number(valid.temperature_2m)+" °C";
         const [label,shape]=describe(valid.weather_code,Boolean(valid.is_day));
+        icon.dataset.sky=valid.weather_code>=95?"storm":shape;
+        overlay.dataset.skyTime=valid.is_day?"day":"night";
         const wind=Number.isFinite(valid.wind_speed_10m)?" · "+t("saver.wind")+" "+number(valid.wind_speed_10m)+" km/h":"";
         const humidity=Number.isFinite(valid.relative_humidity_2m)?" · "+t("saver.humidity")+" "+number(valid.relative_humidity_2m)+"%":"";
         weatherNote.textContent=label+wind+humidity+(weather.stale?" · "+t("saver.last"):"");

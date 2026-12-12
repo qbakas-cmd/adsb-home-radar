@@ -1,10 +1,10 @@
-const version="adsb-console-0.9.8.1-v1";
+const version="adsb-console-0.9.9-v1";
 const shell=["/","/manifest.webmanifest","/static/radar-icon.svg","/static/console.css",
     "/static/console.js","/static/ui.js","/static/plots.js","/static/screens.js","/static/audio-alerts.js",
     "/static/visual.css","/static/airframes.js","/static/visual-views.js","/static/history-map.js",
     "/static/experience.css","/static/collector-views.js","/static/presentation.js",
     "/static/command.css","/static/command-center.js","/static/command-geography.js",
-    "/static/command-map.js","/static/beskidy-masthead.jpg",
+    "/static/command-map.js","/static/beskidy-masthead.jpg","/static/beskidy-winter.jpg",
     "/static/intelligence-views.js","/static/flight-route.js","/static/screensaver.css","/static/screensaver.js","/static/i18n.js","/static/saver-locales.js","/static/ui-locales.js",
     "/static/ranking-flags.svg","/static/country-flag.js","/static/flight-telemetry.js","/static/flight-telemetry.css",
     "/static/night.css","/static/type-manufacturers.js","/static/setup.css","/static/setup-wizard.js","/static/setup-copy.js","/static/units.js","/static/ikar.css","/static/daylight.css","/static/radar-motion.js","/static/airline-lot.svg","/static/airline-ryr.svg","/static/airline-ezy.svg"];

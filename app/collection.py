@@ -390,6 +390,10 @@ def ranking(db, now, timezone, metric="airframes", group=None, label=None, page=
             descriptor = {"models":",max(nullif(trim(model),'')) model,min(hex) representative_hex",
                           "countries":",max(country_code) country_code",
                           "airlines":",sum(estimated_flights) estimated_flights,sum(estimated_today) estimated_today"}.get(key,"")
+            if view == "airlines":
+                descriptor += """,sum(flights_total=0) without_flights,
+                    coalesce(min(case when flights_total>estimated_flights then hex end),
+                             min(case when flights_total>0 then hex end),min(hex)) representative_hex"""
             table = "ranking_airlines" if key=="airlines" else "ranking_aircraft"
             criteria = "country_code IS NOT NULL" if key == "countries" else f"{expression}!=''"
             rows = [dict(row) for row in db.execute(f"""

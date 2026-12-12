@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#020c15">
-<title>IKAR1090 · Beta 0.9.8.1</title>
+<title>IKAR1090 · Beta 0.9.9</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/static/console.css">
 <link rel="stylesheet" href="/static/visual.css">
@@ -57,13 +57,14 @@
     <aside class="rail" id="main-rail" aria-label="Nawigacja główna">
         <button id="nav-close" class="quiet-button" type="button" aria-label="Zwiń menu">×</button>
         <nav id="navigation"></nav>
-        <div class="rail-foot"><span>IKAR1090</span><strong>Beta 0.9.8.1</strong></div>
+        <div class="rail-foot"><span>IKAR1090</span><strong>Beta 0.9.9</strong></div>
     </aside>
     <div class="workspace"><main id="screen" tabindex="-1"></main></div>
 </div>
 <button id="exit-kiosk" class="quiet-button" type="button" hidden>Opuść kiosk · Esc</button>
 <aside id="notification" role="status" hidden></aside>
 <div id="saver" hidden role="dialog" aria-modal="true" aria-labelledby="saver-title">
+    <svg class="saver-jet" aria-hidden="true" viewBox="0 0 120 22"><path fill="#abbfd1" d="M75 13l-6-10h4l10 9h20q6 0 10 5H81z"/><path stroke="#bce6ff" opacity=".45" d="M0 16h78M0 19h81"/><circle cx="69" cy="3" r="2" fill="#ff5959"/></svg>
     <section class="saver-console">
         <header class="saver-brand">
             <div><h2 id="saver-title">IKAR1090</h2><small data-i18n="saver.subtitle">Domowa stacja obserwacji lotniczej</small><p id="saver-station"></p></div>
@@ -72,7 +73,7 @@
         <div class="saver-telemetry">
             <article class="saver-card saver-detections">
                 <h3 data-i18n="saver.detected">Samoloty wykryte dziś</h3>
-                <strong id="saver-count">—</strong>
+                <div class="saver-weather-reading"><svg class="saver-plane" viewBox="0 0 32 32" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M3 9l3-2 12 3 7-7q6-2 4 4l-7 7 3 12-2 3-6-11-7 6v5l-2 1-2-5-5-2 1-2h5l6-7z"/></svg><strong id="saver-count">—</strong></div>
                 <p id="saver-count-note" data-i18n="saver.countNote">Unikalne egzemplarze · dzień stacji</p>
             </article>
             <article class="saver-card saver-weather">

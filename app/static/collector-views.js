@@ -133,7 +133,19 @@ const countryReasons={missing:"Brak rejestracji",format:"Nieobsługiwany format 
 function flightCount(root, tag, row, metric, className){
     const value=el(root,tag,number(row[metric]),className);
     const estimated=metric==="flights_total"?row.estimated_flights:metric==="flights_today"?row.estimated_today:0;
-    if(estimated)el(value,"small"," · "+message("Szacunkowe")+": "+number(estimated),"muted");
+    if(estimated){
+        const detail=message("Szacunkowe")+": "+number(estimated)+" / "+number(row[metric]);
+        const note=el(value,"small",detail,"estimate-detail");
+        note.hidden=true;
+        const toggle=button(value,"ⓘ",()=>{
+            note.hidden=!note.hidden;
+            toggle.setAttribute("aria-expanded",String(!note.hidden));
+        },"estimate-toggle");
+        toggle.title=detail;
+        toggle.setAttribute("aria-label",detail);
+        toggle.setAttribute("aria-expanded","false");
+        value.append(note);
+    }
     return value;
 }
 function groupAircraft(root,key,row,metric,signal){
@@ -211,6 +223,10 @@ function grouped(root,title,rows,key,metric,open,signal,offset){
             entry(card,row);
             flightCount(card,"strong",row,metric,"ranking-podium-value");
             el(card,"small",rankingMetrics.find(([id])=>id===metric)[1]);
+            if(key==="airlines"){
+                card.classList.add("carrier-podium");
+                el(card,"small",message("Bez przypisanego przelotu")+": "+number(row.without_flights)+" / "+number(row.airframes),"muted");
+            }
             if(row.representative_hex||row.hex){
                 photo(card,identify({...row,hex:row.representative_hex||row.hex,type:row.type||row.label}),{signal});
                 if(row.representative_hex)el(card,"small","Przykładowy egzemplarz","muted");

@@ -342,3 +342,19 @@ body.kiosk .cc-footer { padding-right:115px }
 .ranking-aircraft-facts dt { color:var(--muted) }
 .ranking-aircraft-facts dd { margin:0;text-align:right }
 .collector-badge progress { width:100%;height:.45rem;accent-color:var(--badge-tint) }
+
+.collection-ranking-panel .estimate-toggle {
+    color:var(--medal,#ffbe56);background:transparent;border:0;padding:0;
+    min-width:30px;min-height:30px;font-size:19px;vertical-align:middle;
+}
+.estimate-detail:not([hidden]) {display:block;font-size:.86rem}
+.collection-ranking-panel .airline-badge img {width:34px;height:34px;object-fit:contain}
+.collection-podium .carrier-podium {position:relative;padding-right:42%;min-height:145px}
+.collection-podium .carrier-podium .airframe-photo {
+    position:absolute;right:8px;top:8px;bottom:8px;width:37%;margin:0;aspect-ratio:auto;
+}
+.collection-podium .carrier-podium .airline-badge img {width:42px;height:42px}
+@media(min-width:761px) and (max-width:1150px){
+    .collection-podium .carrier-podium {padding-right:10px}
+    .collection-podium .carrier-podium .airframe-photo {position:relative;inset:auto;width:100%;height:100px}
+}

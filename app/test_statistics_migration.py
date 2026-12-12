@@ -61,6 +61,11 @@ class StatisticsMigrationTests(unittest.TestCase):
         with closing(collector.connect()) as db:
             after = self.snapshot(db)
             airlines = {r["label"]:r for r in after["airlines"]}
+            view = collection.ranking(db,self.now,timezone.utc,view="airlines")
+            carrier = next(r for r in view["airlines"] if r["label"]=="RYR")
+            self.assertEqual(carrier["representative_hex"],"4ca001")
+            self.assertEqual(carrier["without_flights"],2)  # Both RYR flights belong to the same HEX.
+            self.assertEqual(carrier["airframes"],3)
             print("Synthetic airline counts before/after:",
                   {r["label"]:r["flights_total"] for r in before["airlines"]},
                   {r["label"]:r["flights_total"] for r in after["airlines"]})

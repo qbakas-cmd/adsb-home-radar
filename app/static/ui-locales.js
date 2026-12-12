@@ -113,6 +113,7 @@ Object.assign(english,{
     "Lot wojskowy":"Military flight","Rzadki samolot":"Rare aircraft","Lot ratunkowy":"Rescue flight",
     "Kod awaryjny":"Emergency code","Ulubiony samolot":"Favourite aircraft","Uruchomienie":"Startup",
     "Utrata odbioru":"Source disconnected","Powrót odbioru":"Source reconnected","Komunikat testowy":"Test announcement",
+    "Bez przypisanego przelotu":"Aircraft without an attributed flight",
     "Szacunkowe":"Estimated",
     "Szacunkowe przypisania historyczne są ujęte w sumie i oznaczone osobno.":"Estimated historical assignments are included in the total and shown separately.",
     "Jakość identyfikacji":"Identification quality",

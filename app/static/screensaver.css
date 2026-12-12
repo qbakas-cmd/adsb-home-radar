@@ -37,3 +37,43 @@
 #wake:hover,#wake:focus-visible {color:var(--idle-primary);outline:1px solid currentColor}
 @media (max-width:440px){.saver-telemetry{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){.saver-console{transition:none}}
+
+/* Beskidy Live */
+#saver {
+    background:linear-gradient(transparent 60%,#010b18e8),url(beskidy-winter.jpg) center/cover #061628;
+    padding:3vh 4vw; text-shadow:0 2px 6px #000b;
+}
+#saver[data-sky-time=day] {
+    background:linear-gradient(#041532b5, #12446b33 60%, #021327f5),url(beskidy-masthead.jpg) center/cover #123356;
+}
+:root[data-night=true] #saver {background-blend-mode:normal,multiply;background-color:#b3bace}
+.saver-console {width:100%;max-width:96vw;padding:0}
+.saver-brand h2 {letter-spacing:.42em;color:white;font-size:clamp(14px,3vh,36px)}
+.saver-brand small {display:none}
+.saver-brand p {color:#b4e8fb;letter-spacing:.12em}
+.saver-time {margin:4vh 0 23vh}
+.saver-time time {font:400 min(23vw,27vh)/1 Arial,sans-serif;text-shadow:0 0 .11em #65ffdc55;color:#99ffe2}
+.saver-time p {font-size:min(5vw,5vh)}
+.saver-telemetry {max-width:115vh;margin:auto;gap:0}
+.saver-card {display:flex;flex-direction:column;align-items:center;padding:0 1vw}
+.saver-card+.saver-card {border-left:1px solid #cee7ff66}
+.saver-card h3 {color:white;font-size:clamp(13px,min(2vw,2.7vh),34px)}
+.saver-weather-reading {order:-1;gap:1vw}
+.saver-weather-reading strong {font:500 min(6vw,8vh)/1.15 Arial,sans-serif;color:white}
+.saver-weather-reading svg {width:min(6vw,8vh);height:min(6vw,8vh);color:#77caff}
+.saver-weather-reading :is(.saver-plane,[data-sky=sun]) {color:#ffbd55}
+#saver-weather-icon[data-sky=storm] {color:#ca9aff}
+#saver-weather-icon[data-sky=fog] {color:#cedae4}
+#saver-weather-icon[data-sky=rain] {color:#68aaff}
+.saver-console footer {margin:0}
+.saver-jet {position:absolute;top:12%;left:0;width:13vw;animation:cross-sky 85s linear infinite}
+.saver-jet circle {animation:beacon 1.8s steps(2) infinite}
+#saver {overflow-x:clip;overflow-y:auto}
+@keyframes cross-sky {from {transform:translateX(-100%)} to {transform:translateX(780%)}}
+@keyframes beacon {50% {opacity:.15}}
+@media(prefers-reduced-motion:reduce){.saver-jet,.saver-jet circle{animation:none}}
+@media(max-height:620px),(max-width:600px){
+    .saver-time {margin:2vh 0 12vh}
+    .saver-telemetry {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .saver-card p {font-size:11px}
+}
