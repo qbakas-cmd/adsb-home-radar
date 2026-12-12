@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from metadata import military_flag
 import collection
 import operations
+from identification import aircraft_type, operator_code
 
 PERIODS = {"1h": 3600, "6h": 21600, "24h": 86400, "7d": 604800, "30d": 2592000}
 RECORDS = {
@@ -22,8 +23,10 @@ def init(db):
         hex TEXT PRIMARY KEY, due INTEGER NOT NULL DEFAULT 0, registration TEXT, model TEXT,
         type TEXT, operator TEXT, airline TEXT, military INTEGER) WITHOUT ROWID""")
     db.execute("CREATE INDEX IF NOT EXISTS aircraft_identity_due ON aircraft_identity(due,hex)")
-    if "manufacturer" not in {row[1] for row in db.execute("PRAGMA table_info(aircraft_identity)")}:
-        db.execute("ALTER TABLE aircraft_identity ADD COLUMN manufacturer TEXT")
+    columns = {row[1] for row in db.execute("PRAGMA table_info(aircraft_identity)")}
+    for name in ("manufacturer", "lookup_status"):
+        if name not in columns:
+            db.execute(f"ALTER TABLE aircraft_identity ADD COLUMN {name} TEXT")
     db.execute("CREATE INDEX IF NOT EXISTS daily_hex_day ON daily(hex,day DESC)")
     db.execute("CREATE INDEX IF NOT EXISTS summary_hex_day ON observation_summary(hex,day DESC)")
     db.execute("""CREATE TABLE IF NOT EXISTS visual_migrations (
@@ -63,8 +66,11 @@ def annotate(db, aircraft):
             plane["dbFlags"] = (int(flags) if type(flags) in (float, int) else 0) | 1
         for field, column in (("t","type"),("desc","model"),("r","registration"),
                               ("operator","operator"),("airline","airline"),("manufacturer","manufacturer")):
-            if row[column] and not plane.get(field):
-                plane[field] = row[column]
+            if field in ("desc", "manufacturer") and plane.get("t") and aircraft_type(row["type"]) not in ("", plane["t"]):
+                continue
+            value = aircraft_type(row[column]) if field == "t" else row[column]
+            if value and not plane.get(field):
+                plane[field] = value
 
 
 def next_identity(db, current, now):
@@ -82,30 +88,35 @@ def next_identity(db, current, now):
 
 def write_identity(db, code, result, now):
     if not result:
-        db.execute("UPDATE aircraft_identity SET due=? WHERE hex=?", (now+21600, code))
+        db.execute("UPDATE aircraft_identity SET due=?, lookup_status='failed' WHERE hex=?", (now+21600, code))
         return
     flag = military_flag(result.get("flags"))
-    db.execute("""UPDATE aircraft_identity SET due=?,
+    complete = bool(aircraft_type(result.get("icao_type")) and result.get("registration"))
+    db.execute("""UPDATE aircraft_identity SET due=?, lookup_status=?,
         registration=COALESCE(?,registration), model=COALESCE(?,model),
         type=COALESCE(?,type), operator=COALESCE(?,operator), airline=COALESCE(?,airline),
         military=COALESCE(?,military), manufacturer=COALESCE(?,manufacturer) WHERE hex=?""",
-        (now+604800, result.get("registration"), result.get("model"),
-         result.get("icao_type"), result.get("operator") or result.get("registered_owner"),
-         result.get("operator_icao"), flag, result.get("manufacturer"), code))
+        (now+(604800 if complete else 21600), "complete" if complete else "partial", result.get("registration"), result.get("model"),
+         aircraft_type(result.get("icao_type")) or None, result.get("operator"),
+         operator_code(result.get("operator_icao")) or None, flag, result.get("manufacturer"), code))
+
+    # Hex metadata can fill airframe fields, but cannot identify an operator for a past flight.
+    db.execute("""UPDATE collection_session_events SET type=coalesce(type,?),
+        registration=coalesce(registration,?) WHERE hex=? AND last_seen IS NOT NULL
+        AND ((type IS NULL AND ? IS NOT NULL) OR (registration IS NULL AND ? IS NOT NULL))""",
+        (aircraft_type(result.get("icao_type")) or None, result.get("registration"), code,
+         aircraft_type(result.get("icao_type")) or None, result.get("registration")))
 
 
 CATALOG = """WITH items AS (
     SELECT c.hex,COALESCE(NULLIF(i.registration,''),NULLIF(c.registration,''),'') registration,
-       COALESCE(NULLIF(i.model,''),NULLIF(c.model,''),'') model,
-       COALESCE(NULLIF(i.type,''),NULLIF(c.type,''),'') type,
+       COALESCE(NULLIF(c.model,''),CASE WHEN aircraft_type(c.type)='' OR aircraft_type(c.type)=aircraft_type(i.type) THEN i.model END,'') model,
+       COALESCE(NULLIF(aircraft_type(c.type),''),aircraft_type(i.type)) type,
        COALESCE(i.operator,'') operator,
-       COALESCE(NULLIF(i.airline,''),(
-         SELECT CASE WHEN upper(substr(d.callsign,1,3)) GLOB '[A-Z][A-Z][A-Z]'
-                      AND substr(d.callsign,4,1) GLOB '[0-9]' THEN upper(substr(d.callsign,1,3)) END
-         FROM daily d WHERE d.hex=c.hex ORDER BY d.day DESC LIMIT 1
-       ),'') airline,
+       COALESCE(NULLIF((SELECT flight_operator(d.callsign) FROM daily d
+           WHERE hex=c.hex ORDER BY day DESC LIMIT 1),''),operator_code(i.airline)) airline,
        max(c.military,COALESCE(i.military,0)) military,
-       f.hex IS NOT NULL favorite, c.visits, c.first, c.last, coalesce(i.manufacturer,'') manufacturer,
+       f.hex IS NOT NULL favorite, coalesce(s.sessions,c.visits) visits, c.first, c.last, coalesce(i.manufacturer,'') manufacturer,
        (SELECT callsign FROM daily WHERE hex=c.hex ORDER BY day DESC LIMIT 1) callsign,
        coalesce(s.sessions,0) sessions,
        (SELECT count(*) FROM daily WHERE hex=c.hex) known_days

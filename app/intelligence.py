@@ -8,6 +8,7 @@ import re
 import xml.etree.ElementTree as ET
 
 import operations
+import collection
 
 GAP = 90
 DAY = 86400
@@ -110,16 +111,16 @@ def period_stats(db, now, tz, days):
         AND hour BETWEEN 0 AND 23 GROUP BY hour""",(start,)))
     headings=[dict(r) for r in db.execute("""SELECT heading label,count(*) total FROM observation_summary
         WHERE day>=? AND heading!='' GROUP BY heading ORDER BY total DESC LIMIT 12""",(start,))]
-    operators=[dict(r) for r in db.execute("""SELECT airline label,count(DISTINCT hex) total FROM observation_summary
-        WHERE day>=? AND airline!='' GROUP BY airline ORDER BY total DESC LIMIT 8""",(start,))]
+    begin = datetime.combine(today-timedelta(days=days-1),datetime.min.time(),tz).timestamp()
+    end = datetime.combine(today+timedelta(days=1),datetime.min.time(),tz).timestamp()
+    operators=collection.operators_in_period(db,start,today.isoformat(),begin,end)[:8]
     models=[dict(r) for r in db.execute("""WITH items AS (
-        SELECT d.hex,coalesce(nullif(i.type,''),c.type) label FROM daily d
+        SELECT d.hex,coalesce(nullif(aircraft_type(c.type),''),aircraft_type(i.type)) label FROM daily d
         JOIN aircraft_catalog c USING(hex) LEFT JOIN aircraft_identity i USING(hex) WHERE d.day>=?)
         SELECT label,count(DISTINCT hex) total FROM items WHERE label!='' GROUP BY label ORDER BY total DESC LIMIT 8""",(start,))]
     elevations=dict(db.execute("""SELECT CASE WHEN max_alt_ft<9842 THEN 0
         WHEN max_alt_ft<19685 THEN 1 WHEN max_alt_ft<29527 THEN 2 ELSE 3 END band,count(*)
         FROM daily WHERE day>=? AND max_alt_ft IS NOT NULL GROUP BY band""",(start,)))
-    begin = datetime.combine(today-timedelta(days=days-1),datetime.min.time(),tz).timestamp()
     recent=[dict(r) for r in db.execute("""SELECT hex,first,model,registration FROM aircraft_catalog
         WHERE first>=? ORDER BY first DESC LIMIT 8""",(begin,))]
     return {**details,"days":[{"label":d,"total":totals.get(d,0)} for d in dates],

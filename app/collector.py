@@ -15,6 +15,7 @@ import operations
 import collection
 import visual_data
 import metadata
+import identification
 from aircraft_countries import classify, name as country_name
 import station_config
 from flight_routes import ObservationIndex
@@ -42,10 +43,12 @@ def connect(mode=None):
     selected=mode or mode_scope.get() or station.get("mode","LOCAL")
     db=sqlite3.connect(database_path(selected),timeout=10)
     db.row_factory=sqlite3.Row
+    identification.register_sql(db)
     return db
 def init_database(mode):
     with closing(connect(mode)) as db, db:
         db.execute("PRAGMA journal_mode=WAL")
+        db.execute("BEGIN IMMEDIATE")
         db.execute("""CREATE TABLE IF NOT EXISTS daily (
         day TEXT NOT NULL, hex TEXT NOT NULL, first REAL NOT NULL, last REAL NOT NULL,
         callsign TEXT, max_alt_ft REAL, min_alt_ft REAL, max_speed_kt REAL,
@@ -168,6 +171,11 @@ FIELDS = ("hex", "flight", "lat", "lon", "track", "alt_baro", "alt_geom",
           "emergency", "version", "nic", "nac_p", "sil", "sil_type", "messages", "type")
 
 
+def valid_position(plane):
+    lat, lon, age = (number(plane.get(key)) for key in ("lat", "lon", "seen_pos"))
+    return None not in (lat, lon, age) and -90 <= lat <= 90 and -180 <= lon <= 180 and 0 <= age <= 30
+
+
 def ingest(data, now, trim=False, mode="LOCAL"):
     origin_key = mode.lower()
     global live, feed
@@ -177,23 +185,20 @@ def ingest(data, now, trim=False, mode="LOCAL"):
     observed = datetime.fromtimestamp(now, TZ)
     day = observed.date().isoformat()
     source_time = number(data.get("now"))
-    position_clock = min(now,source_time) if mode=="LOCAL" and source_time is not None and abs(now-source_time)<=60 else now
-    rows, positions, snapshot = [], [], []
+    observation_clock = min(now, source_time) if source_time is not None else now
+    # The Internet adapter already includes provider latency in seen_pos.
+    position_clock = now if mode=="INTERNET" else observation_clock
+    rows, positions, snapshot, detected = [], [], [], {}
     for aircraft in raw:
         if not isinstance(aircraft, dict) or aircraft.get("demo") is True:
             continue
-        hex_code = str(aircraft.get("hex", "")).lower()
+        hex_code = str(aircraft.get("hex", "")).strip().lower()
         seen = number(aircraft.get("seen"))
         if hex_code == "000000" or not re.fullmatch("[0-9a-f]{6}", hex_code) or seen is None or not 0 <= seen <= 60:
             continue
-        alt = number(aircraft.get("alt_baro"))
-        callsign = str(aircraft.get("flight") or "").strip()[:16]
-        speed = number(aircraft.get("gs"))
-        rows.append((day, hex_code, now, now, callsign, alt, alt, speed))
-        lat, lon, age = (number(aircraft.get(key)) for key in ("lat", "lon", "seen_pos"))
-        if None in (lat, lon, age) or not (-90 <= lat <= 90 and -180 <= lon <= 180 and 0 <= age <= 30):
+        seen_at = observation_clock - seen if source_time is not None else now
+        if seen_at < now - 60 or (source_time is not None and source_time > now + 60):
             continue
-        positions.append((int(now//30)*30, hex_code, lat, lon, alt, speed))
         item = {}
         for key in FIELDS:
             value = aircraft.get(key)
@@ -201,9 +206,27 @@ def ingest(data, now, trim=False, mode="LOCAL"):
                 item[key] = value[:160]
             elif number(value) is not None:
                 item[key] = value
-        item["position_at"] = round(position_clock-age, 2)
+        item.update(hex=hex_code, flight=identification.callsign(item.get("flight")),
+                    t=identification.aircraft_type(item.get("t")), seen_at=seen_at)
+        # Keep the freshest copy; break ties by usable position and identity.
+        def priority(plane):
+            return (plane["seen_at"], valid_position(plane), bool(plane["flight"]), bool(plane["t"]))
+        current = detected.get(hex_code)
+        if current is None or priority(item) > priority(current):
+            detected[hex_code] = item
+    for hex_code, item in detected.items():
+        seen_at = item["seen_at"]
+        local = datetime.fromtimestamp(seen_at, TZ)
+        alt, speed = number(item.get("alt_baro")), number(item.get("gs"))
+        rows.append((local.date().isoformat(), hex_code, seen_at, seen_at, item["flight"], alt, alt, speed))
+        if not valid_position(item):
+            continue
+        lat, lon, age = (number(item.get(key)) for key in ("lat", "lon", "seen_pos"))
+        position_at = position_clock - age
+        if position_at >= now - 30:
+            positions.append((int(now//30)*30, hex_code, lat, lon, alt, speed))
+        item["position_at"] = round(position_at, 2)
         item["received_at"] = now
-        item["hex"] = hex_code
         item["observation_source"] = origin_key
         if mode=="INTERNET":
             item.pop("rssi",None)
@@ -212,8 +235,8 @@ def ingest(data, now, trim=False, mode="LOCAL"):
         snapshot.append(item)
     with closing(connect(mode)) as db, db:
         db.executemany("""INSERT INTO daily VALUES(?,?,?,?,?,?,?,?)
-        ON CONFLICT(day,hex) DO UPDATE SET last=excluded.last,
-        callsign=COALESCE(NULLIF(excluded.callsign,''),daily.callsign),
+        ON CONFLICT(day,hex) DO UPDATE SET last=max(daily.last,excluded.last),first=min(daily.first,excluded.first),
+        callsign=CASE WHEN excluded.last>=daily.last AND excluded.callsign!='' THEN excluded.callsign ELSE daily.callsign END,
         max_alt_ft=CASE WHEN excluded.max_alt_ft IS NULL THEN daily.max_alt_ft ELSE max(COALESCE(daily.max_alt_ft,excluded.max_alt_ft),excluded.max_alt_ft) END,
         min_alt_ft=CASE WHEN excluded.min_alt_ft IS NULL THEN daily.min_alt_ft ELSE min(COALESCE(daily.min_alt_ft,excluded.min_alt_ft),excluded.min_alt_ft) END,
         max_speed_kt=CASE WHEN excluded.max_speed_kt IS NULL THEN daily.max_speed_kt ELSE max(COALESCE(daily.max_speed_kt,excluded.max_speed_kt),excluded.max_speed_kt) END""", rows)
@@ -224,15 +247,16 @@ def ingest(data, now, trim=False, mode="LOCAL"):
         reception_minute(db, now, 4 if paused else 1)
         if not paused:
             db.executemany("INSERT OR IGNORE INTO positions VALUES(?,?,?,?,?,?)", positions)
-        visual_data.annotate(db, snapshot)
+        collection.detect(db, detected.values(), TZ)
+        visual_data.annotate(db, detected.values())
         for plane in snapshot:
             registered, _, _ = classify(plane.get("r"), plane["hex"])
             if registered:
                 plane["country_code"] = registered
                 plane["country"] = country_name(registered)
-        operations.observe(db, snapshot, now, day, observed.hour, coverage_enabled=mode=="LOCAL")
+        fresh_positions = [plane for plane in snapshot if plane["position_at"] >= now - 30]
+        operations.observe(db, fresh_positions, now, day, observed.hour, coverage_enabled=mode=="LOCAL")
         visual_data.queue(db, rows)
-        collection.detect(db, rows, now, observed.hour)
         if snapshot and mode=="LOCAL":
             origin = operations.site(db)
             collection.award_range(db, origin, collection.receiver_peak(db, origin), now)
@@ -266,7 +290,7 @@ def enrich_catalog():
             with closing(connect(mode)) as db, db:
                 pending = collection.sync(db, now)
             with closing(connect(mode)) as db:
-                code = visual_data.next_identity(db, current, now) if metadata.enabled() else None
+                code = visual_data.next_identity(db, current, now) if metadata.available() else None
             if code:
                 result = metadata.lookup(code)
                 with closing(connect(mode)) as db, db:

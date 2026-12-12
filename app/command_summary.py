@@ -1,8 +1,10 @@
 """Read the Command Center telemetry from reception history and the current feed."""
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import operations
+import collection
+from identification import register_sql
 
 BUCKET = 3600
 
@@ -24,17 +26,18 @@ def trails(db, aircraft, now=None):
 
 
 def summary(db, timezone, receiver, now=None, mode="LOCAL"):
+    register_sql(db)
     now = time.time() if now is None else now
     day = datetime.fromtimestamp(now, timezone).date().isoformat()
     result = dict(db.execute("""SELECT count(*) detected, max(d.max_alt_ft) highest,
         max(d.max_speed_kt) fastest,
-        count(DISTINCT coalesce(nullif(i.type,''),nullif(c.type,''))) models,
-        count(DISTINCT coalesce(nullif(i.airline,''), CASE
-            WHEN upper(substr(d.callsign,1,3)) GLOB '[A-Z][A-Z][A-Z]'
-                 AND substr(d.callsign,4,1) GLOB '[0-9]' THEN upper(substr(d.callsign,1,3))
-        END)) airlines
+        count(DISTINCT coalesce(nullif(aircraft_type(c.type),''),nullif(aircraft_type(i.type),''))) models
         FROM daily d LEFT JOIN aircraft_catalog c USING(hex)
         LEFT JOIN aircraft_identity i USING(hex) WHERE d.day=?""",(day,)).fetchone())
+    local_day = datetime.fromtimestamp(now, timezone).date()
+    start = datetime.combine(local_day, datetime.min.time(), timezone).timestamp()
+    end = datetime.combine(local_day+timedelta(days=1), datetime.min.time(), timezone).timestamp()
+    result["airlines"] = len(collection.operators_in_period(db,day,day,start,end))
     result["closest"] = db.execute("SELECT min(distance_km) FROM observation_summary WHERE day=?",(day,)).fetchone()[0]
     origin = operations.site(db)
     result["range"] = db.execute("SELECT max(km) FROM reception WHERE lat=? AND lon=?",

@@ -89,7 +89,7 @@ YAML
 sha256sum "$FLIGHT_CENTER_HOME/.env" "$FLIGHT_CENTER_HOME/compose.override.yaml" > "$stage/local.sha"
 sh ./install.sh update
 grep -q 'RADAR_ADSB_LOL_KEY:' "$FLIGHT_CENTER_HOME/compose.yaml"
-curl -fsS http://127.0.0.1:18179/health | python3 -c 'import json,sys; assert json.load(sys.stdin)["version"]=="0.9.7-beta"'
+curl -fsS http://127.0.0.1:18179/health | python3 -c 'import json,sys; assert json.load(sys.stdin)["version"]=="0.9.8-beta"'
 sha256sum -c "$stage/local.sha"
 curl -fsS http://127.0.0.1:18179/api/audio | python3 -c 'import json,sys; assert len(json.load(sys.stdin))==9'
 curl -fsSI http://127.0.0.1:18179/audio/test.mp3 | grep -qi '^Content-Type: audio/mpeg'
