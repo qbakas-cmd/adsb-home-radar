@@ -1,7 +1,7 @@
 name: Community installer
 on:
   push:
-    branches: [codex/adsb-community-0.9.5, codex/ikar1090-0.9.8.1, codex/ikar1090-0.9.9]
+    branches: [main, release/0.10.0-public-beta]
     paths: ['app/**', '.github/workflows/community-installer.yml']
 permissions:
   contents: read
@@ -14,7 +14,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 18
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
       - run: python3 -m unittest -v
