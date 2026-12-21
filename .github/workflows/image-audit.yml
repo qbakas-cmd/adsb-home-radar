@@ -29,6 +29,7 @@ jobs:
           docker image inspect -f '{{.Id}} {{.Architecture}} {{.Size}}' ikar:audit
           docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges ikar:audit python -c "import os,server,sqlite3,paho.mqtt.client;assert os.geteuid()==10001;print(sqlite3.sqlite_version)"
           docker save -o image.tar ikar:audit
+          chmod 0444 image.tar
       - name: Scan archive and inventory
         shell: bash
         run: |
