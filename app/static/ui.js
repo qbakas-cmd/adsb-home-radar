@@ -1,4 +1,4 @@
-import {locale,message,number as formatNumber} from "./i18n.js";
+import {getLanguage,locale,message,number as formatNumber} from "./i18n.js";
 export const settings = {theme:"control", range:100, rotation:0, alertsRange:50, volume:70,
     quiet:false, quietSchedule:true, quietFrom:22, quietTo:6, nightFrom:21, nightTo:6, nightBrightness:55, autoNight:false, clockUtc:false, clockFormat:"24", unitsOverride:"station", audioLanguage:"pl", radarCycle:false, idle:5, cities:true, kioskSpotlight:true, radarTiles:true, radarFloating:false, radarLabels:"auto", radarTrails:true, smoothRadar:true, radarPoints:true, radarLast:true, radarForecast:true, trailLength:8, sweepEnabled:true, sweepIntensity:38, sweepPeriod:13, themeSchedule:"legacy", dayTheme:"daylight", nightTheme:"night", stationName:"Stacja ADS-B", receiverLabel:"Odbiornik ADS-B",
     military:true, rare:true, rescue:true, emergency:true, favorite:true, logEvents:true};
@@ -79,7 +79,34 @@ export async function get(path,signal){
     return response.json();
 }
 export async function post(path,payload){
-    const result=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    if(!["/api/site","/api/favorites","/api/collector-rules","/api/import"].includes(path))throw Error("Invalid route");
+    const en=getLanguage()==="en";
+    const token=await new Promise(resolve=>{
+        const dialog=el(document.body,"dialog");
+        const form=el(dialog,"form");
+        form.method="dialog";
+        const label=el(form,"label",en?"Station key to save changes":"Klucz stacji do zapisu zmian");
+        const input=el(label,"input");
+        input.type="password";
+        input.autocomplete="off";
+        input.required=true;
+        input.autofocus=true;
+        const cancel=el(form,"button",en?"Cancel":"Anuluj");
+        cancel.type="button";
+        cancel.onclick=()=>dialog.close();
+        el(form,"button",en?"Save":"Zapisz").value="save";
+        dialog.onclose=()=>{
+            const value=dialog.returnValue==="save"?input.value.trim():"";
+            input.value="";
+            dialog.remove();
+            resolve(value);
+        };
+        dialog.showModal();
+    });
+    if(!token)throw Error("Cancelled");
+    const result=await fetch(path,{method:"POST",redirect:"error",mode:"same-origin",
+        headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify(payload)});
+    if(result.status===403)alert(en?"Write denied. Check the station key.":"Odmowa zapisu. Sprawdź klucz stacji.");
     if(!result.ok)throw Error(result.status);
     return result.json();
 }

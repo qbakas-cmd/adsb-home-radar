@@ -24,7 +24,7 @@ tych samych wartości w kolejnych poleceniach. Instalator służy wyłącznie
 do obsługi własnego projektu `adsb-flight-center`.
 
 Otwórz adres wypisany przez instalator. Z innego komputera możesz użyć
-tunelu SSH, np. `ssh -L 8090:127.0.0.1:8090 użytkownik@serwer`. Port jest
+tunelu SSH, np. `ssh -L 8093:127.0.0.1:8093 użytkownik@serwer`. Port jest
 domyślnie dostępny tylko lokalnie. Instalator podaje polecenie odczytania
 klucza kreatora. Zachowaj go prywatnie. Dostęp z LAN można skonfigurować
 przez `RADAR_BIND` w prywatnym pliku `.env`. Interfejs jest przeznaczony

@@ -135,7 +135,7 @@ case "${1:-}" in
         [ ! -e "$INSTALL" ] || die "Katalog już istnieje. Wybierz inny FLIGHT_CENTER_HOME lub użyj update."
         [ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT")" ] || die "Projekt Compose już istnieje."
         if docker volume inspect "${PROJECT}_radar-history" >/dev/null 2>&1; then die "Wolumen projektu już istnieje."; fi
-        port=${FLIGHT_CENTER_PORT:-8090}
+        port=${FLIGHT_CENTER_PORT:-8093}
         port_free "$port"
         build_image
         mkdir "$INSTALL"

@@ -99,6 +99,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
             self.send_error(403)
             return
+        if not setup_action:
+            credentials = self.headers.get_all("Authorization", [])
+            if (len(credentials) != 1 or not credentials[0].startswith("Bearer ")
+                    or not station_config.authorized(credentials[0][7:])):
+                self.send_json({"error": "Authorization required"}, 403)
+                return
         if self.headers.get_content_type() != "application/json":
             self.send_error(415)
             return
@@ -203,7 +209,7 @@ class Handler(BaseHTTPRequestHandler):
         elif (recording:=re.fullmatch(r"/audio/(?:(pl|en)/)?([a-z]+)\.mp3",path)) and recording[2] in AUDIO_NAMES:
             filename=audio_path(recording[2],recording[1] or "pl")
         if filename is not None:
-            if (path.startswith("/audio/") and not playable(filename)) or not filename.is_file() or filename.stat().st_size > 4 * 1024 * 1024:
+            if filename.is_symlink() or (path.startswith("/audio/") and not playable(filename)) or not filename.is_file() or filename.stat().st_size > 4 * 1024 * 1024:
                 self.send_error(404)
                 return
             content_type = {"mp3":"audio/mpeg","webmanifest":"application/manifest+json"}.get(filename.suffix[1:])

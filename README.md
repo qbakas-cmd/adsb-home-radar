@@ -22,7 +22,7 @@ Otwórz http://127.0.0.1:8093 na hoście lub przez tunel SSH. W kreatorze użyj 
 
 Własny komunikat umieść jako audio/pl/test.mp3 lub audio/en/test.mp3. Użyj prawdziwego pliku MP3 do 4 MiB czytelnego przez UID 10001, bez dowiązań. Sprawdź /api/audio?lang=pl i /audio/pl/test.mp3, odśwież stronę i zezwól przeglądarce na dźwięk. Tylko polski wariant ma zapasowy katalog audio/. Lista nazw poniżej.
 
-Zatrzymaj przez `docker compose -p ikar010 down` bez opcji usuwania wolumenów. Przed aktualizacją zachowaj obraz, .env, audio, branding i kopię zatrzymanego wolumenu radar-history. Odtwarzaj komplet w osobnym projekcie. Nie publikuj ustawień, eksportów ani baz. Nie udostępniaj portu publicznie. Token chroni kreator, pozostałe zapisy wymagają kontroli dostępu na poziomie sieci.
+Zatrzymaj przez `docker compose -p ikar010 down` bez opcji usuwania wolumenów. Przed aktualizacją zachowaj obraz, .env, audio, branding i kopię zatrzymanego wolumenu radar-history. Odtwarzaj komplet w osobnym projekcie. Nie publikuj ustawień, eksportów ani baz. Nie udostępniaj portu publicznie. Klucz RADAR_SETUP_TOKEN jest wymagany przez kreator oraz przy zapisie lokalizacji, ulubionych, reguł i imporcie. Bez klucza zapis jest wyłączony. Używaj tunelu SSH lub HTTPS. Odczyty i eksport historii pozostają dostępne bez klucza. Ogranicz dostęp do zaufanych użytkowników.
 
 ### English
 
@@ -32,6 +32,6 @@ Place a real MP3 up to 4 MiB in audio/en/test.mp3 or audio/pl/test.mp3. Ensure U
 
 `military rare rescue emergency favorite startup offline online test`
 
-Stop with `docker compose -p ikar010 down` and keep volumes. Before upgrading, save the image, .env, audio, branding and the stopped radar-history volume. Restore into an independent project. Keep exports and databases private. Bind locally. The setup token only protects the wizard. Restrict other writes at the network boundary. Never expose the dashboard to the public internet. For hobby use only.
+Stop with `docker compose -p ikar010 down` and keep volumes. Before upgrading, save the image, .env, audio, branding and the stopped radar-history volume. Restore into an independent project. Keep exports and databases private. Bind locally. The wizard and all writes require RADAR_SETUP_TOKEN. With no key, writes are disabled. Use SSH forwarding or HTTPS. Reads and history exports remain unauthenticated. Restrict access to trusted users. Never expose the dashboard to the public internet. For hobby use only.
 
 [Application](app/README.md) · [Legacy frame / Starsza ramka](FRAME.md)

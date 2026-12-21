@@ -217,9 +217,10 @@ class BetaTests(unittest.TestCase):
         self.assertEqual(get("/api/export")["daily"][0]["hex"], "a0b1c2")
         from urllib.request import Request
 
+        self.enterContext(patch.dict(os.environ, RADAR_SETUP_TOKEN="fixture-write"))
         def post(path, payload, site="same-origin"):
             req = Request(base + path, data=json.dumps(payload).encode(),
-                          headers={"Content-Type": "application/json", "Sec-Fetch-Site": site})
+                          headers={"Content-Type": "application/json", "Sec-Fetch-Site": site, "Authorization": "Bearer fixture-write"})
             with urlopen(req, timeout=4) as response:
                 return json.load(response)
 
@@ -293,4 +294,3 @@ class BetaTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

@@ -4,7 +4,7 @@ import {copy} from "./setup-copy.js";
 
 const stages=["Powitanie","Źródło danych","Adres odbiornika","Test połączenia","Dane stacji","Czas i jednostki","Wygląd","Podsumowanie"];
 async function setupPost(path,data,signal){
-    const response=await fetch("/api/setup/"+path,{method:"POST",headers:{"Content-Type":"application/json"},
+    const response=await fetch("/api/setup/"+path,{method:"POST",mode:"same-origin",redirect:"error",headers:{"Content-Type":"application/json"},
         body:JSON.stringify(data),signal});
     const result=await response.json();
     if(!response.ok)throw Error(result.error||copy("offline"));
