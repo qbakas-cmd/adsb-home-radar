@@ -234,6 +234,8 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/setup":
             with closing(connect()) as db:
                 result = station_config.public(station_config.read(db,collector.FEED if mode=="LOCAL" else ""))
+                result["photosEnabled"] = os.getenv("RADAR_PLANESPOTTERS") == "1"
+                result["weatherEnabled"] = os.getenv("RADAR_OPEN_METEO") == "1"
                 result["panorama"] = PANORAMA.is_file() and PANORAMA.stat().st_size <= 4*1024*1024
         elif path == "/api/version":
             result = {"version":station_config.VERSION,"mode":mode,"planned":station_config.PLANNED}

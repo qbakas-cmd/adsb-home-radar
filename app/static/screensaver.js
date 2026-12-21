@@ -52,6 +52,7 @@ export function screensaver(){
     }
 
     async function updateWeather(location,signal,now){
+        if(!state.weatherEnabled){renderWeather(now);return;}
         if(!location){
             weather=null;weatherKey="";nextWeather=0;renderWeather(now);
             weatherNote.textContent=t("saver.location");

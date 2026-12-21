@@ -89,7 +89,7 @@ class AdsbLol:
     period = 200
 
     def request(self, latitude, longitude, radius, now):
-        headers = {"Accept": "application/json", "User-Agent": "IKAR1090/0.9.6"}
+        headers = {"Accept": "application/json", "User-Agent": "IKAR1090/0.10.0-beta.1"}
         key = os.getenv("RADAR_ADSB_LOL_KEY")
         if key:
             headers["x-api-key"] = key

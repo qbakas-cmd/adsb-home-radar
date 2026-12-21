@@ -1,0 +1,59 @@
+name: Candidate image audit
+on:
+  push:
+    branches: [release/0.10.0-public-beta]
+    paths: ['app/**', '.github/workflows/image-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+          - runner: ubuntu-24.04
+            arch: amd64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build native image without publishing
+        run: |
+          set -eu
+          docker build --pull --no-cache -t ikar:audit app
+          test "$(docker image inspect -f '{{.Architecture}}' ikar:audit)" = "${{ matrix.arch }}"
+          docker image inspect -f '{{.Id}} {{.Architecture}} {{.Size}}' ikar:audit
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges ikar:audit python -c "import os,server,sqlite3,paho.mqtt.client;assert os.geteuid()==10001;print(sqlite3.sqlite_version)"
+          docker save -o image.tar ikar:audit
+      - name: Scan archive and inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir results
+          scanner=aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+          scan() {
+            docker run --rm --cap-drop ALL --security-opt no-new-privileges -v "$PWD/image.tar:/input.tar:ro" -v trivy-cache:/root/.cache/trivy "$scanner" image --no-progress --input /input.tar "$@"
+          }
+          scan --scanners vuln --format json >results/trivy.json
+          scan --skip-db-update --format cyclonedx >results/sbom.json
+          python3 - <<'PY' | tee results/summary.txt
+          import json,collections
+          d=json.load(open("results/trivy.json"))
+          print(d["Metadata"]["ImageID"],d["Metadata"]["OS"],d["Trivy"])
+          assert {"alpine","python-pkg"} <= {r["Type"] for r in d["Results"]}
+          v=[x for r in d["Results"] for x in r.get("Vulnerabilities",[])]
+          print("FINDINGS",len(v),collections.Counter(x["Severity"] for x in v))
+          print("COMPONENTS",len(json.load(open("results/sbom.json"))["components"]))
+          PY
+          sha256sum results/*.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: audit-${{ matrix.arch }}
+          path: results/
+          retention-days: 7
+      - name: Require review of any findings
+        run: grep -q '^FINDINGS 0 ' results/summary.txt

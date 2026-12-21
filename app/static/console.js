@@ -158,6 +158,8 @@ const [site,favorites,rules,installation]=await Promise.allSettled(["/api/site",
 if(site.status==="fulfilled")state.site=site.value;
 if(installation.status==="fulfilled"){
     const config=installation.value;
+    state.photosEnabled=config.photosEnabled===true;
+    state.weatherEnabled=config.weatherEnabled===true;
     state.timezone=config.timezone;state.units=settings.unitsOverride==="station"?(config.units||"metric"):settings.unitsOverride;
     state.mode=config.mode;state.provider=config.providers?.find(p=>p.id===config.provider);state.radius=config.radius;
     document.documentElement.dataset.observationMode=config.mode;

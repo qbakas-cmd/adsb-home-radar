@@ -1,4 +1,7 @@
 IKAR1090 | Notices / Informacje licencyjne
+Combined IKAR1090 program: GPL-2.0-or-later, without warranty.
+See the GPL text and upstream notices in TAR1090-LICENSE.txt.
+Modified 2026-12-21. Source and build scripts accompany the source package.
 Original project code: MIT (IKAR-LICENSE.txt). Third-party works and
 data retain their own terms. No affiliation with operators or airlines.
 
@@ -34,4 +37,6 @@ https://creativecommons.org/licenses/by/4.0/
 adsb.lol aircraft data (ODbL 1.0) https://www.adsb.lol/docs/open-data/api
 Photos belong to the credited photographers at Planespotters.net.
 Do not redistribute photographs, third-party favicons or private recordings.
-Metadata and route queries use adsbdb.com subject to provider terms.
+Optional adsbdb.com: aircraft data from PlaneBase. Flight routes by
+David Taylor and Jim Mason. Permission required before copying routes
+into a database. No permission is included. See EXTERNAL-SOURCES.md.

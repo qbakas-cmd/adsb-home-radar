@@ -9,7 +9,7 @@ from urllib.error import HTTPError
 from email.utils import parsedate_to_datetime
 
 BASE = os.environ.get("RADAR_METADATA", "").rstrip("/")
-PUBLIC = os.environ.get("RADAR_PUBLIC_METADATA","1")=="1"
+PUBLIC = (os.getenv("RADAR_ADSBDB_PERMISSION") == "1" and os.getenv("RADAR_PUBLIC_METADATA") == "1")
 CACHE = OrderedDict()
 LOCK = threading.Lock()
 SLOTS = threading.BoundedSemaphore(4)

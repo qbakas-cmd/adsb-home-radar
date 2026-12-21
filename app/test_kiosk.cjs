@@ -16,7 +16,13 @@ let b;
 try{
 const url=data.toString().trim();console.log(url);b=await chromium.launch({channel:process.env.CHANNEL||undefined});
 const p=await b.newPage({hasTouch:true,viewport:{width:1366,height:768},serviceWorkers:'block'});
-await p.route('**/*',r=>r.request().url().startsWith(url+'/')?r.continue():r.abort());
+const external=[];
+await p.route('**/*',r=>{
+    const target=new URL(r.request().url());
+    if(target.origin===url)return r.continue();
+    external.push(target.hostname);
+    return r.abort();
+});
 p.on('pageerror',e=>console.log(e.message));
 p.setDefaultTimeout(4000);await p.goto(url);await p.locator("#screen").getByText("Radar Live",{exact:true}).first().waitFor();
 console.log((await p.locator('#screen').innerText()).slice(0,200));
@@ -41,5 +47,14 @@ await p.locator('dialog button[value=save]').click();
 assert.equal((await write).enabled,true);
 assert.equal(await p.evaluate(()=>JSON.stringify([localStorage,sessionStorage]).includes('fixture-token')),false);
 console.log('write OK');
+await p.evaluate(async()=>{
+    const ui=await import('/static/airframes.js');
+    const root=document.createElement('div');document.body.append(root);
+    ui.airlineBadge(root,{code:"ABC",operator:"Test",domain:"example.invalid"});
+    ui.photo(root,{hex:"a0b1c2"},{lazy:false});
+});
+await p.waitForTimeout(300);
+assert.deepEqual(external.filter(h=>/planespotters|open-meteo|google[.]com|example[.]invalid/.test(h)),[]);
+console.log('external defaults OK');
 }finally{await b?.close();cp.stdin.end('ok\n')}
 })

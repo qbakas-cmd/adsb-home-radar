@@ -438,6 +438,6 @@ def configured():
     contact=os.getenv("RADAR_ADSBIM_CONTACT","").strip()
     if re.fullmatch(r"https://[!-~]{4,170}|[a-zA-Z0-9._+%-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,20}",contact):
         providers.append(BatchedAdsbIm(contact))
-    if os.getenv("RADAR_ADSBDB_ROUTES","1")=="1":
+    if os.getenv("RADAR_ADSBDB_PERMISSION") == "1" and os.getenv("RADAR_ADSBDB_ROUTES") == "1":
         providers.append(ADSBdb())
     return Resolver(providers)

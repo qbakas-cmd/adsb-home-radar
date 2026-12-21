@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# IKAR1090, 2026-12-21: converted the ICAO ranges from tar1090/html/flags.js
+# to a Python table with overlap-aware lookup. See static/TAR1090-LICENSE.txt.
 """Aircraft registration marks and ICAO address blocks; see COUNTRY-DATA.md."""
 import re
 from bisect import bisect_right

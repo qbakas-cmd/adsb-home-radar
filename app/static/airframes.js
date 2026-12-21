@@ -90,24 +90,13 @@ export function airlineBadge(root,id){
     if(!id.operator){badge.hidden=true;return badge;}
     const emblem=el(badge,"span",id.code||"•","airline-mark");
     const bundled={LOT:"lot",RYR:"ryr",EZY:"ezy"}[id.code];
-    if(bundled||id.domain){
-        const img=el(badge,"img");img.alt="";img.width=24;img.height=24;img.loading="lazy";
+    if(bundled){
+        const img=el(badge,"img");img.alt="";img.width=24;img.height=24;
         img.style.visibility="hidden";
-        const ready=()=>{img.style.visibility="";emblem.remove();};
-        if(id.code==="DLH")img.classList.add("light-logo");
-        if(bundled){
-            img.loading="eager";img.onerror=()=>img.remove();img.onload=ready;img.classList.add("bundled-logo");
-            img.src="/static/airline-"+bundled+".svg";
-        }else{
-        const direct=()=>{
-            img.onerror=()=>img.remove();
-            img.onload=()=>{img.style.visibility="";emblem.remove();};
-            img.src="https://"+id.domain+"/favicon.ico";
-        };
-        img.onerror=direct;
-        img.onload=()=>{if(img.naturalWidth<=16)direct();else{img.style.visibility="";emblem.remove();}};
-        img.src="https://www.google.com/s2/favicons?sz=64&domain="+encodeURIComponent(id.domain);
-        }
+        img.onerror=()=>img.remove();
+        img.onload=()=>{img.style.visibility="";emblem.remove();};
+        img.classList.add("bundled-logo");
+        img.src="/static/airline-"+bundled+".svg";
     }
     el(badge,"span",id.operator);
     return badge;
@@ -119,12 +108,13 @@ export function photo(root,id,{lazy=true,large=false,signal}={}){
     const glyph=chart(fallback,"-16 -16 32 32","", "airframe-glyph");
     glyph.setAttribute("aria-hidden","true");svg(glyph,"path",{d:planePath,fill:"currentColor",transform:"rotate(35)"});
     const note=el(fallback,"span",id.type||"Zdjęcie egzemplarza");
+    if(!state.photosEnabled)return frame;
     const start=async()=>{
         if(signal?.aborted||!frame.isConnected||!(/^[a-f0-9]{6}$/.test(id.hex)))return;
         const result=await photoFor(id.hex,id.registration);
         if(signal?.aborted||!frame.isConnected)return;
         const src=(large?result?.thumbnail_large?.src:result?.thumbnail?.src)||result?.thumbnail_large?.src;
-        if(!src||!/^https:\/\//i.test(src)){note.textContent="Zdjęcie niedostępne";return;}
+        if(!src||!/^https:\/\/([a-z0-9-]+\.)*planespotters\.net\//i.test(src)){note.textContent="Zdjęcie niedostępne";return;}
         const anchor=el(frame,"a");anchor.href=result.link;anchor.target="_blank";anchor.rel="noreferrer";
         const img=el(anchor,"img");img.alt="Zdjęcie "+(id.registration||id.model||id.hex.toUpperCase());
         const credit=el(frame,"figcaption","© "+result.photographer+" · Planespotters.net");
