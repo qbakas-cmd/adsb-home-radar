@@ -1,4 +1,4 @@
-# IKAR1090 0.9.6 · Community Installer
+# IKAR1090 0.10.0 Public Beta 1 · Community Installer
 
 ## Instalacja
 
@@ -12,7 +12,7 @@ Na Raspberry Pi użyj 64-bitowego systemu i odpowiedniego pakietu Debiana.
 Instalator wymaga również `git` do pobrania kodu oraz `iproute2` do sprawdzenia portu.
 
 ```sh
-git clone --branch codex/adsb-community-0.9.5 --single-branch https://github.com/qbakas-cmd/adsb-home-radar.git flight-center
+git clone --branch release/0.10.0-public-beta --single-branch https://github.com/qbakas-cmd/adsb-home-radar.git flight-center
 cd flight-center
 sudo sh app/install.sh install
 ```

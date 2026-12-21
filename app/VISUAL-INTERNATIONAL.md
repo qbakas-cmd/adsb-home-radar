@@ -19,7 +19,7 @@ IKAR1090. Ruch grupy co minutę używa dziewięciu położeń znanych z ramki.
 Przy preferencji ograniczonego ruchu przesunięcie działa bez animacji.
 Nocny motyw i jasność są używane zgodnie z bieżącym harmonogramem.
 Podgląd jest w kategorii Kiosk i wygaszacz.
-[Starsza ramka](https://github.com/qbakas-cmd/adsb-home-radar/blob/preview/initial-community-release/frame.html)
+[Starsza ramka](https://github.com/qbakas-cmd/adsb-home-radar/blob/70a1d1730ab2476f57550f2703b07f224e3764be/frame.html)
 
 ## Język, region i nagrania
 

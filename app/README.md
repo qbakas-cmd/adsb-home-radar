@@ -1,4 +1,4 @@
-# IKAR1090 · Beta 0.9.9
+# IKAR1090 · 0.10.0 Public Beta 1
 
 **Domowa stacja obserwacji lotniczej** to lekki pulpit ruchu ADS-B z własnego odbiornika.
 Radar Live, PlaneSpotter, kolekcja z rankingami, Replay, Heatmap, analiza

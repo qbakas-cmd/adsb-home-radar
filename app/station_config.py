@@ -8,7 +8,7 @@ import operations
 from internet_sources import options, selection
 from receiver_sources import DISCOVERY, PLANNED, LocalSource, discover, feed_url
 
-VERSION = "0.9.9-beta"
+VERSION = "0.10.0-beta.1"
 THEMES = {"control","beskidy","night","daylight"}
 
 
@@ -92,4 +92,3 @@ def probe(data):
         additional = [v.strip() for v in os.getenv("RADAR_DISCOVERY_URLS","").split(",") if v.strip()]
         return discover([*additional[:2],*DISCOVERY])
     return LocalSource(data.get("feed")).preview()
-

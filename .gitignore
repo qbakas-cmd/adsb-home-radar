@@ -10,3 +10,14 @@ Thumbs.db
 /audio/
 *.mp3
 radar-audio.zip
+
+# Local installation and generated data
+.env
+.env.*
+!.env.example
+*.sqlite*
+*.db
+*.tar.gz
+__pycache__/
+app/audio/
+app/branding/

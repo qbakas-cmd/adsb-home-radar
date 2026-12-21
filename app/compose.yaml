@@ -38,7 +38,7 @@ services:
         target: /branding
         read_only: true
     ports:
-      - "${RADAR_BIND:-127.0.0.1}:${RADAR_PORT:-8090}:8090"
+      - "${RADAR_BIND:-127.0.0.1}:${RADAR_PORT:-8093}:8090"
     mem_limit: 256m
     cpus: 1.0
     logging:

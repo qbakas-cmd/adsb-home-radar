@@ -48,7 +48,7 @@ def audio_path(name, language="pl"):
 
 def playable(path):
     try:
-        if not path.is_file() or not 0<path.stat().st_size<=4*1024*1024:
+        if path.is_symlink() or path.parent.is_symlink() or not path.is_file() or not 0<path.stat().st_size<=4*1024*1024:
             return False
         with path.open("rb") as stream:
             return bool(stream.read(1))
@@ -473,4 +473,3 @@ if __name__ == "__main__":
     threading.Thread(target=collector.enrich_catalog, daemon=True).start()
     mqtt.start()
     Server(("0.0.0.0", 8090), Handler).serve_forever()
-
