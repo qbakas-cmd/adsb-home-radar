@@ -24,7 +24,7 @@ MiniZip code not built by its zlib package. No attack tests performed.
 See https://security-tracker.debian.org/tracker/CVE-2023-45853 and
 https://security-tracker.debian.org/tracker/CVE-2025-7458.
 
-Candidate image ID (local, Docker build identifier, not the Trivy image config ID)
+Candidate image ID (Docker build identifier, not the Trivy image config ID)
 `sha256:091e70cd2b9423731bf6a0e2be9656c0b92da49379a8db89f9c7d4fe2252440e`.
 94587983 bytes. 40 CycloneDX components. Python 3.11.18, SQLite 3.54.1.
 Alpine 3.25.1. Trivy did not recognize the lifecycle date for this Alpine
@@ -32,7 +32,7 @@ release. Check support separately. A zero scan does not cover all runtime
 or upstream issues. The base manifest and MQTT wheel are pinned.
 Alpine updates follow signed repository contents at build time. Rescan the
 exact final image on every target architecture before any distribution.
-No ARM result is claimed.
+The image scan covers amd64 only. [GitHub Actions run 50831816288](https://github.com/qbakas-cmd/adsb-home-radar/actions/runs/50831816288) passed on both AMD64 and ARM64 for commit 37237de, including Python, Node, strict Docker permissions and installer lifecycle tests.
 
 The only application package installed with pip is paho-mqtt 2.1.0.
 The build checks the wheel hash, dependencies and import, then removes
