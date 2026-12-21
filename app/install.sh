@@ -64,13 +64,13 @@ backup() {
     if [ -f "$INSTALL/compose.override.yaml" ]; then cp "$INSTALL/compose.override.yaml" "$BACKUP/"; fi
     if [ -f "$INSTALL/.compose-managed.sha256" ]; then cp "$INSTALL/.compose-managed.sha256" "$BACKUP/"; fi
     compose config > "$BACKUP/compose.resolved.yaml"
-    remote="/tmp/$(basename "$BACKUP").sqlite"
+    remote="/data/$(basename "$BACKUP").sqlite"
     docker exec "$container" python /app/maintenance.py "$remote"
     docker cp "$container:$remote" "$BACKUP/history.sqlite"
     docker exec "$container" rm -- "$remote"
     test -s "$BACKUP/history.sqlite"
     if docker exec "$container" python -c 'from pathlib import Path; from collector import DB; p=Path(DB); raise SystemExit(not p.with_name(p.stem+"-internet.sqlite").is_file())'; then
-        internet_remote="/tmp/$(basename "$BACKUP")-internet.sqlite"
+        internet_remote="/data/$(basename "$BACKUP")-internet.sqlite"
         docker exec "$container" python -c '
 from contextlib import closing
 from pathlib import Path

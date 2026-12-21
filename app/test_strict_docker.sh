@@ -19,11 +19,11 @@ test "$(stat -c '%a' "$context/server.py")" = 600
 test "$(stat -c '%a' "$context/static")" = 700
 docker build --no-cache -t "$image" "$context"
 test "$(docker image inspect --format '{{.Config.User}}' "$image")" = 10001:10001
-container=$(docker run --network none -e TZ=UTC -d "$image")
+container=$(docker run --read-only --tmpfs /data:rw,uid=10001,gid=10001,noexec,nosuid,size=32m --cap-drop ALL --security-opt no-new-privileges --network none -e TZ=UTC -d "$image")
 docker exec "$container" python -c '
 import json, os, time, urllib.error, urllib.request
 assert os.geteuid() == 10001
-for attempt in range(20):
+for attempt in range(60):
     try:
         with urllib.request.urlopen("http://127.0.0.1:8090/health",timeout=1) as response:
             assert json.load(response)["version"] == "0.10.0-beta.1"

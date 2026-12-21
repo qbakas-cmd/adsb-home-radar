@@ -5,7 +5,11 @@
 Przygotuj Debian, Ubuntu lub Raspberry Pi OS 64-bit na AMD64 lub ARM64.
 Punktem wyjścia dla małej stacji jest 2 vCPU i 1 GB RAM. Compose ogranicza
 usługę do 1 CPU i 256 MB RAM. Na dysku zarezerwuj miejsce na obraz oraz bazę
-i osobne kopie. Domyślny limit przyrostu zapisu pozycji wynosi 512 MiB.
+i osobne kopie. System plików kontenera jest tylko do odczytu. Podczas
+tworzenia kopii SQLite instalator zapisuje plik tymczasowy w /data.
+Zachowaj w wolumenie wolne miejsce co najmniej na największą bazę
+i osobno miejsce na docelową kopię. Przy przerwanej operacji sprawdź
+pozostałości przed ponowną próbą. Domyślny limit przyrostu zapisu pozycji wynosi 512 MiB.
 
 Zainstaluj [Docker Engine i plugin Docker Compose](https://docs.docker.com/engine/install/).
 Na Raspberry Pi użyj 64-bitowego systemu i odpowiedniego pakietu Debiana.

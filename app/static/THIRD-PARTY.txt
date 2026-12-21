@@ -1,0 +1,37 @@
+IKAR1090 | Notices / Informacje licencyjne
+Original project code: MIT (IKAR-LICENSE.txt). Third-party works and
+data retain their own terms. No affiliation with operators or airlines.
+
+The modified ICAO numeric address mapping in aircraft_countries.py was
+converted for IKAR1090 in 2026 from the ranges in tar1090/html/flags.js into a Python lookup.
+https://github.com/wiedehopf/tar1090/blob/master/html/flags.js
+Upstream license GPL-2.0-or-later, see TAR1090-LICENSE.txt.
+Corresponding Python source is included in /app/aircraft_countries.py.
+See COUNTRY-DATA.md for the ICAO and FAA registration references.
+flag-icons v7.5.0 (MIT), see ranking-flags-LICENSE.txt.
+https://github.com/lipis/flag-icons/tree/v7.5.0
+Aircraft type snapshot (CC0 1.0)
+https://github.com/AviationShop/aircraft-type-designators
+Natural Earth (public domain)
+https://www.naturalearthdata.com/about/terms-of-use/
+
+Eclipse Paho MQTT Python 2.1.0 (Eclipse Distribution License 1.0, PAHO-EDL.txt)
+https://github.com/eclipse-paho/paho.mqtt.python/tree/v2.1.0
+See installed paho_mqtt-2.1.0.dist-info/licenses/LICENSE.txt.
+Python and Alpine packages retain their upstream terms.
+
+Airline identification only. Trademark rights reserved.
+https://commons.wikimedia.org/wiki/File:LOT_Polish_Airlines_wordmark.svg
+https://commons.wikimedia.org/wiki/File:Ryanair_logo.svg
+https://commons.wikimedia.org/wiki/File:EasyJet_logo.svg
+
+Network services, not bundled datasets / Usługi zewnętrzne
+OpenStreetMap contributors https://www.openstreetmap.org/copyright
+https://operations.osmfoundation.org/policies/tiles/
+Weather by Open-Meteo (CC BY 4.0, rounded and translated for display).
+https://open-meteo.com/en/terms (free API for non-commercial use)
+https://creativecommons.org/licenses/by/4.0/
+adsb.lol aircraft data (ODbL 1.0) https://www.adsb.lol/docs/open-data/api
+Photos belong to the credited photographers at Planespotters.net.
+Do not redistribute photographs, third-party favicons or private recordings.
+Metadata and route queries use adsbdb.com subject to provider terms.

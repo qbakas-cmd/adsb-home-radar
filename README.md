@@ -2,6 +2,12 @@
 
 **Kandydat do testów lokalnych / Local test candidate** · [Release checks](RELEASE-CHECKS.md)
 
+[Licencje i źródła / Third-party notices](app/static/THIRD-PARTY.txt) · [Dane krajów / Country data](app/COUNTRY-DATA.md)
+
+MIT applies to original project contributions. Retain the component notices,
+including the tar1090-derived mapping, when preparing a distribution.
+An open source code license does not grant rights to republish remote content.
+
 ## Docker Compose • PL / EN
 
 Linux, Git, Docker Engine, Compose v2, OpenSSL. Nowa instalacja na oddzielnym hoście. Nie uruchamiaj na istniejącym wolumenie. / Use a clean host and a new volume. Do not reuse a production volume.

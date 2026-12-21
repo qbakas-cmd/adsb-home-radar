@@ -416,7 +416,7 @@ export function radar(root,signal){
     const demo=button(controls,"Zakończ DEMO",()=>state.stopDemo?.(),"cc-subtle");demo.hidden=true;
     const sources=el(stage,"div",undefined,"cc-map-credit");
     link(sources,"Natural Earth","https://www.naturalearthdata.com/","").target="_blank";
-    if(settings.radarTiles)link(sources,"© OpenStreetMap","https://www.openstreetmap.org/copyright","").target="_blank";
+    if(settings.radarTiles)link(sources,"© OpenStreetMap contributors","https://www.openstreetmap.org/copyright","").target="_blank";
     const floating=radarCard(stage,plot,signal);
     const identity=selected(main,signal);
     let drawing,cycleAt=0,nodes,lastFrame=0,frameId;

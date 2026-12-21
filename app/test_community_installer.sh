@@ -95,6 +95,7 @@ curl -fsS http://127.0.0.1:18179/api/audio | python3 -c 'import json,sys; assert
 curl -fsSI http://127.0.0.1:18179/audio/test.mp3 | grep -qi '^Content-Type: audio/mpeg'
 copy=$(find "$FLIGHT_CENTER_HOME/backups" -name rollback-image -print -quit)
 test -n "$copy"
+sh ./install.sh backup
 sh ./install.sh rollback "$(dirname "$copy")"
 cmp "$stage/compose-previous.yaml" "$FLIGHT_CENTER_HOME/compose.yaml"
 curl -fsS http://127.0.0.1:18179/health | python3 -c 'import json,sys; assert json.load(sys.stdin)["version"]=="0.9.6.2-beta"'
