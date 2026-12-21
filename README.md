@@ -4,9 +4,10 @@
 
 [Licencje i źródła / Third-party notices](app/static/THIRD-PARTY.txt) · [Dane krajów / Country data](app/COUNTRY-DATA.md)
 
-MIT applies to original project contributions. Retain the component notices,
-including the tar1090-derived mapping, when preparing a distribution.
-An open source code license does not grant rights to republish remote content.
+Połączony program / Combined program: [GPL-2.0-or-later](LICENSE).
+Własny kod / Original contributions also available under [MIT](LICENSE-MIT).
+[Warunki usług i ustawienia / Provider terms and defaults](EXTERNAL-SOURCES.md).
+No warranty. No grant to republish remote content.
 
 ## Docker Compose • PL / EN
 
@@ -24,7 +25,7 @@ curl -fsS http://127.0.0.1:8093/health
 
 ### Polski
 
-Otwórz http://127.0.0.1:8093 na hoście lub przez tunel SSH. W kreatorze użyj tokena z lokalnego pliku .env i wybierz własne źródło danych dostępne z kontenera. Adres pętli zwrotnej w kontenerze oznacza sam kontener. Sprawdź świeżość danych odbiornika w /api/feed. Do testów bez usług metadanych ustaw RADAR_PUBLIC_METADATA=0 i RADAR_ADSBDB_ROUTES=0 przed startem.
+Otwórz http://127.0.0.1:8093 na hoście lub przez tunel SSH. W kreatorze użyj tokena z lokalnego pliku .env i wybierz własne źródło danych dostępne z kontenera. Adres pętli zwrotnej w kontenerze oznacza sam kontener. Sprawdź świeżość danych odbiornika w /api/feed. Domyślnie wyłączono adsbdb, zdjęcia zewnętrzne i pogodę. Zobacz EXTERNAL-SOURCES.md przed włączeniem.
 
 Własny komunikat umieść jako audio/pl/test.mp3 lub audio/en/test.mp3. Użyj prawdziwego pliku MP3 do 4 MiB czytelnego przez UID 10001, bez dowiązań. Sprawdź /api/audio?lang=pl i /audio/pl/test.mp3, odśwież stronę i zezwól przeglądarce na dźwięk. Tylko polski wariant ma zapasowy katalog audio/. Lista nazw poniżej.
 
@@ -32,7 +33,7 @@ Zatrzymaj przez `docker compose -p ikar010 down` bez opcji usuwania wolumenów. 
 
 ### English
 
-Open http://127.0.0.1:8093 locally or through SSH forwarding. Use the private .env setup token and choose a receiver reachable from Docker. Container loopback refers to the container itself. Check /api/feed for fresh data. Set RADAR_PUBLIC_METADATA=0 and RADAR_ADSBDB_ROUTES=0 before startup to disable these metadata providers.
+Open http://127.0.0.1:8093 locally or through SSH forwarding. Use the private .env setup token and choose a receiver reachable from Docker. Container loopback refers to the container itself. Check /api/feed for fresh data. External enrichment, photos and weather default off. Read EXTERNAL-SOURCES.md before enabling them.
 
 Place a real MP3 up to 4 MiB in audio/en/test.mp3 or audio/pl/test.mp3. Ensure UID 10001 can read it. Avoid symlinks. Check /api/audio?lang=en and /audio/en/test.mp3, reload and enable sound in the browser. Only Polish falls back to audio/. Supported file stems for both languages
 

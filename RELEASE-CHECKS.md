@@ -1,94 +1,23 @@
-# IKAR1090 0.10.0-beta.1 • Release review
+# IKAR1090 0.10.0-beta.1 • GO / NO-GO
 
-## Zakres i decyzja
+**GO** dla ograniczonych testów źródeł w zaufanej sieci. **NO-GO** dla publicznego serwera, dalszej dystrybucji cudzych baz i fotografii oraz publikacji obrazów bez odpowiadających im źródeł. Wydanie oficjalne czeka na decyzję właściciela. Nie utworzono tagu, wydania ani obrazu w rejestrze.
 
-Jeden IKAR1090 na porcie 8093. Wersja do kontrolowanych prób lokalnych.
-Wydanie publiczne wstrzymane. Niniejszy raport nie stanowi zgody na
-publikację ani licencji na dane zewnętrzne.
+## Evidence / Wyniki
 
-## Image and dependency review
+- [Installer CI, dc31196](https://github.com/qbakas-cmd/adsb-home-radar/actions/runs/50833385374) passed on Ubuntu AMD64 and ARM64. 53 Python and 5 Node tests, restrictive file permissions, update, backup and rollback. Local Chrome 1366 × 768 passed kiosk, wake, authenticated write and default external service checks on synthetic data.
+- The first audit failed before scanning because the scanner could not read the archive. Commit 93dd029 changed only CI to grant read access to that temporary archive. No elevated scanner privileges or Docker socket.
+- [Image audit, 93dd029](https://github.com/qbakas-cmd/adsb-home-radar/actions/runs/50887024376) built native Linux images, checked architecture, UID 10001, imports and read-only startup checks. Trivy 0.77.0 scanned Alpine 3.25.1 and Python packages. No severity filter. Build artifacts contain reports only and expire after seven days.
 
-Linux amd64, local archive scan with Trivy 0.77.0, vulnerability database
-updated 2026-12-21 13:07 UTC. Counts are package findings, not distinct
-flaws or evidence of exploitability. No severity filters or ignore list.
+| Target | Image ID | Bytes | Findings | SBOM components |
+| --- | --- | ---: | ---: | ---: |
+| [arm64](https://github.com/qbakas-cmd/adsb-home-radar/actions/runs/50887024376/artifacts/17475073551) | 44e5c404e5a935d340289fb1a029836cdeb396d3301e1b1dac64e8fd6182178f | 66422599 | 0 | 40 |
+| [amd64](https://github.com/qbakas-cmd/adsb-home-radar/actions/runs/50887024376/artifacts/17475925457) | 2d986b08881263f4c4a88afcbe9a2e07a88acc5e10b1bee6e17d9048eaad3b6a | 61318015 | 0 | 40 |
 
-| Image | Critical | High | Other | Total |
-| --- | ---: | ---: | ---: | ---: |
-| 77e6aa7 Debian 12 slim | 2 | 79 | 321 | 402 |
-| Alpine before package updates | 0 | 4 | 10 | 14 |
-| Alpine after package updates | 0 | 0 | 0 | 0 |
+Zero findings applies to the scanned archives and scanner database, not future builds. Rebuilds can change Alpine packages. Rescan any release binaries. No physical ARM board or speaker was tested.
 
-Original image 214685472 bytes. The two critical package findings were
-CVE-2025-7458 and CVE-2023-45853. Debian notes the latter concerns
-MiniZip code not built by its zlib package. No attack tests performed.
-See https://security-tracker.debian.org/tracker/CVE-2023-45853 and
-https://security-tracker.debian.org/tracker/CVE-2025-7458.
+## Conditions / Warunki
 
-Candidate image ID (Docker build identifier, not the Trivy image config ID)
-`sha256:091e70cd2b9423731bf6a0e2be9656c0b92da49379a8db89f9c7d4fe2252440e`.
-94587983 bytes. 40 CycloneDX components. Python 3.11.18, SQLite 3.54.1.
-Alpine 3.25.1. Trivy did not recognize the lifecycle date for this Alpine
-release. Check support separately. A zero scan does not cover all runtime
-or upstream issues. The base manifest and MQTT wheel are pinned.
-Alpine updates follow signed repository contents at build time. Rescan the
-exact final image on every target architecture before any distribution.
-The image scan covers amd64 only. [GitHub Actions run 50831816288](https://github.com/qbakas-cmd/adsb-home-radar/actions/runs/50831816288) passed on both AMD64 and ARM64 for commit 37237de, including Python, Node, strict Docker permissions and installer lifecycle tests.
-
-The only application package installed with pip is paho-mqtt 2.1.0.
-The build checks the wheel hash, dependencies and import, then removes
-packaging tools from the runtime. Node and Playwright are test tools.
-The server runs as 10001 with a read-only root filesystem in Compose.
-Backups use temporary space on the data volume. Reserve at least the size
-of the largest SQLite file in addition to the backup destination.
-
-## Access and privacy
-
-Każdy zapis wymaga klucza stacji. Kreator i pozostałe operacje używają
-tego samego klucza. Odczyty i eksport historii nie wymagają logowania.
-Zachowaj lokalny bind. Zdalnie używaj tunelu SSH lub HTTPS z kontrolą
-dostępu. Nie udostępniaj portu bezpośrednio w internecie. Przegląd 508
-historycznych obiektów Git pod kątem wybranych wzorców nie jest pełnym
-audytem sekretów. Nie dołączaj konfiguracji, kopii, MP3 ani baz.
-Zachowaj stare sesje w odrębnych kopiach, nie sumuj liczników.
-
-Weather requests disclose a station location to Open-Meteo. Tile requests
-disclose the map area. Metadata and image requests can identify aircraft
-and the client. Internet mode sends a rounded location to its provider.
-The free weather API is for non-commercial use. Use standard map caching,
-visible attribution and no offline bulk tile downloads.
-
-## Rights / Prawa
-
-See [component notices](app/static/THIRD-PARTY.txt) and
-[country data sources](app/COUNTRY-DATA.md). The project owner confirmed
-redistribution rights for the two Beskidy panoramas and the README banner.
-The three airline SVGs matched the linked Commons originals after text
-normalization. Identification only. Trademarks remain with their owners.
-Flag icons retain their MIT notice. The aircraft types snapshot cites CC0.
-Natural Earth data are public domain. The tar1090-derived address mapping
-requires separate consideration under the upstream GPL-2.0-or-later
-notice. Do not describe the entire bundle as MIT-only. Before a public
-release, settle distribution terms for the combined work and provide
-corresponding source and notices as applicable. Check license and source
-obligations separately if distributing prebuilt OS images.
-No grant for republishing remote photos, provider databases or airline
-favicons was verified. Validate provider terms for the intended use before
-opening public tests. Do not package these materials.
-
-## Tests
-
-52 Python and 5 Node tests passed. Chrome at 1366 × 768 with local fixture,
-kiosk entry and exit, screensaver touch wake and authenticated favorite
-write. No station key persisted in browser storage. No physical audio test.
-Run `python3 -B -m unittest discover`, `node --test test*.mjs` and
-`node test_kiosk.cjs` in app with Playwright and Chromium installed.
-
-Isolated amd64 installer exercise with a fixture on the Docker bridge:
-upgrade from 0.9.6.2, MP3 discovery and HTTP headers, online SQLite
-backup with read-only root, rollback, setup persistence, matching .env
-and override hashes and removal of the temporary project. The strict
-umask 077 test initially timed out at five seconds. HTTP was ready at
-about six seconds without networking. The retry window now allows
-15 seconds and the fresh strict build passed with a writable data mount.
-The last re-build added license text only to the tested runtime.
-No existing station was upgraded.
+1. Combined application GPL-2.0-or-later, original project contributions also available under MIT. Include LICENSE, LICENSE-MIT, third-party notices, preferred source and build scripts. Preserve attribution and mark changes. Supply corresponding sources when distributing binaries, including applicable system package obligations.
+2. Follow [provider policy](EXTERNAL-SOURCES.md). No implied permission for API content. External photos, weather and adsbdb enrichment default off. External favicons removed. Keep disabled where authority is uncertain. Existing stored data are not cleared.
+3. Default loopback only. Public reads include history. Restrict access to trusted users, protect the key and use SSH forwarding or authenticated TLS. Keep .env, private MP3, SQLite and backups outside version control.
+4. No automatic deployment. Existing installations retain their current settings until explicitly upgraded.
