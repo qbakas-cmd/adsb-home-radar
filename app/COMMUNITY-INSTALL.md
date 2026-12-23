@@ -1,4 +1,4 @@
-# IKAR1090 0.10.0 Public Beta 1 · Community Installer
+# IKAR1090 0.10.0 Community Beta RC1 · Community Installer
 
 ## Instalacja
 
@@ -16,7 +16,7 @@ Na Raspberry Pi użyj 64-bitowego systemu i odpowiedniego pakietu Debiana.
 Instalator wymaga również `git` do pobrania kodu oraz `iproute2` do sprawdzenia portu.
 
 ```sh
-git clone --branch release/0.10.0-public-beta --single-branch https://github.com/qbakas-cmd/adsb-home-radar.git flight-center
+git clone --branch release/community-beta-rc1 --single-branch https://github.com/qbakas-cmd/adsb-home-radar.git flight-center
 cd flight-center
 sudo sh app/install.sh install
 ```
@@ -68,7 +68,7 @@ masthead i wygaszacz. SkyView nadal pokazuje ilustrację Beskidów.
 
 ## Aktualizacja i powrót
 
-Dla instalacji 0.9.5 zarządzanej przez instalator przejdź w lokalnym
+Dla instalacji zarządzanej przez instalator przejdź w lokalnym
 checkoutcie na wybrany commit wydania, po czym wykonaj:
 
 ```sh
@@ -117,7 +117,7 @@ i uruchom tylko `radar-history` z tym samym wolumenem.
 - Adapter LOCAL czyta udokumentowany JSON odbiornika, ogranicza odpowiedź
   do 8 MiB, odrzuca zbyt stary znacznik czasu i deduplikuje ICAO w migawce.
   Świeże detekcje mają etykietę `observation_source=local`. `/health`
-  zawiera osobne pola źródeł. Tryb INTERNET korzysta z osobnej bazy. HYBRID jest planowany na 0.9.7.
+  zawiera osobne pola źródeł. Tryb INTERNET korzysta z osobnej bazy. HYBRID nie jest obsługiwany w RC1.
 - Statystyki historyczne pozostają w obecnych tabelach SQLite. W 0.9.5
   historia pochodzi wyłącznie z odbioru lokalnego. Adaptery internetowe
   będą wymagać osobnego zapisu pochodzenia detekcji i reguły scalania źródeł.
@@ -153,3 +153,7 @@ Rollback przywraca poprzedni obraz oraz zachowany szablon zarządzany.
 
 
 W kreatorze 0.9.6 można wybrać [INTERNET](INTERNET-RADAR.md) bez odbiornika. Po aktualizacji dotychczasowa instalacja pozostaje w LOCAL. Instalator wykonuje kopie obu baz, o ile istnieją.
+
+## RC1
+
+[Audio Manager i kopie nagrań](../docs/AUDIO-MANAGER.md) · [Instrukcja PL](../docs/USER-PL.md) · [English guide](../docs/USER-EN.md). Nie publikuj portu w internecie.

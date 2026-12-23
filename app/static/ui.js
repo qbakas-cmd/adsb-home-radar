@@ -79,7 +79,7 @@ export async function get(path,signal){
     return response.json();
 }
 export async function post(path,payload){
-    if(!["/api/site","/api/favorites","/api/collector-rules","/api/import"].includes(path))throw Error("Invalid route");
+    if(!["/api/site","/api/favorites","/api/collector-rules","/api/import","/api/audio-manager"].includes(path))throw Error("Invalid route");
     const en=getLanguage()==="en";
     const token=await new Promise(resolve=>{
         const dialog=el(document.body,"dialog");

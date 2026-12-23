@@ -26,7 +26,8 @@ fi
 grep -q 'Port 18178 jest zajęty' "$stage/occupied"
 test ! -e "$FLIGHT_CENTER_HOME"
 
-previous=4b8bec95b3e1c949a5ff2851865d07dc828468b0
+previous=${IKAR_PREVIOUS_COMMIT:-4b8bec95b3e1c949a5ff2851865d07dc828468b0}
+export IKAR_PREVIOUS_VERSION=${IKAR_PREVIOUS_VERSION:-0.9.6.2-beta}
 mkdir "$stage/previous"
 git -C "$source_dir/.." archive "$previous" app | tar -xf - -C "$stage/previous"
 sh "$stage/previous/app/install.sh" install
@@ -56,7 +57,7 @@ def api(path, payload=None):
                          headers={"Content-Type":"application/json"}),timeout=10) as response:
         return json.load(response)
 
-assert api("/health")["version"]=="0.9.6.2-beta"
+assert api("/health")["version"]==os.environ["IKAR_PREVIOUS_VERSION"]
 assert not api("/api/setup")["ready"]
 token=os.environ["SETUP_TOKEN"]
 try:
@@ -89,16 +90,27 @@ YAML
 sha256sum "$FLIGHT_CENTER_HOME/.env" "$FLIGHT_CENTER_HOME/compose.override.yaml" > "$stage/local.sha"
 sh ./install.sh update
 grep -q 'RADAR_ADSB_LOL_KEY:' "$FLIGHT_CENTER_HOME/compose.yaml"
-curl -fsS http://127.0.0.1:18179/health | python3 -c 'import json,sys; assert json.load(sys.stdin)["version"]=="0.10.0-beta.1"'
+curl -fsS http://127.0.0.1:18179/health | python3 -c 'import json,sys; assert json.load(sys.stdin)["version"]=="0.10.0-rc.1"'
 sha256sum -c "$stage/local.sha"
 curl -fsS http://127.0.0.1:18179/api/audio | python3 -c 'import json,sys; assert len(json.load(sys.stdin))==9'
 curl -fsSI http://127.0.0.1:18179/audio/test.mp3 | grep -qi '^Content-Type: audio/mpeg'
 copy=$(find "$FLIGHT_CENTER_HOME/backups" -name rollback-image -print -quit)
 test -n "$copy"
+python3 - <<'AUDIO'
+import base64,json,os
+from urllib.request import Request,urlopen
+data=(bytes.fromhex("fffb90c4")+bytes(413))*3
+req=Request("http://127.0.0.1:18179/api/audio-manager",
+ data=json.dumps({"action":"upload","lang":"en","name":"test","data":base64.b64encode(data).decode()}).encode(),
+ headers={"Authorization":"Bearer "+os.environ["SETUP_TOKEN"],"Content-Type":"application/json"})
+assert json.load(urlopen(req))["ok"]
+assert urlopen("http://127.0.0.1:18179/audio/en/test.mp3").read()==data
+AUDIO
 sh ./install.sh backup
+find "$FLIGHT_CENTER_HOME/backups" -name audio-overrides.sqlite -print | grep -q audio-overrides.sqlite
 sh ./install.sh rollback "$(dirname "$copy")"
 cmp "$stage/compose-previous.yaml" "$FLIGHT_CENTER_HOME/compose.yaml"
-curl -fsS http://127.0.0.1:18179/health | python3 -c 'import json,sys; assert json.load(sys.stdin)["version"]=="0.9.6.2-beta"'
+curl -fsS http://127.0.0.1:18179/health | python3 -c 'import json,sys,os; assert json.load(sys.stdin)["version"]==os.environ["IKAR_PREVIOUS_VERSION"]'
 sha256sum -c "$stage/local.sha"
 curl -fsS http://127.0.0.1:18179/api/setup | python3 -c 'import json,sys; assert json.load(sys.stdin)["ready"]'
 sh ./install.sh uninstall

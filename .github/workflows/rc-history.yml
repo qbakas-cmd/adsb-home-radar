@@ -1,0 +1,58 @@
+name: RC1 history secret audit
+on:
+  push:
+    branches: [release/community-beta-rc1]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - name: Fetch reachable branch and pull-request history
+        run: git fetch --no-tags origin '+refs/heads/*:refs/remotes/origin/*' '+refs/pull/*/head:refs/audit/pull/*'
+      - name: Scan unique historical blobs (no secret values in logs/artifacts)
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage=$(mktemp -d)
+          trap 'rm -rf "$stage"' EXIT
+          mkdir "$stage/blobs"
+          python3 - "$stage/blobs" <<'PY'
+          import pathlib, subprocess, sys
+          root=pathlib.Path(sys.argv[1])
+          count=0
+          found=0
+          for line in subprocess.check_output(["git","rev-list","--objects","--all"]).splitlines():
+              sha,_,name=line.partition(b" ")
+              kind=subprocess.check_output(["git","cat-file","-t",sha]).strip()
+              if kind!=b"blob":
+                  continue
+              data=subprocess.check_output(["git","cat-file","blob",sha])
+              suffix=pathlib.Path(name.decode("utf-8","replace")).suffix
+              filename=pathlib.Path(name.decode("utf-8","replace")).name.lower()
+              if filename in (".env","id_rsa","id_ed25519","config.local.js") or suffix.lower() in (".mp3",".sqlite",".db",".pem",".key"):
+                  found+=1
+              # Historical binary assets are not visually verified by this scan.
+              if b"\0" not in data:
+                  ext=suffix if suffix.isascii() and suffix[1:].isalnum() and len(suffix)<12 else ".txt"
+                  (root/(sha.decode()+ext)).write_bytes(data)
+                  count+=1
+          print("Historical text blobs:",count,"sensitive filename candidates:",found)
+          if found:
+              raise SystemExit("Review possible sensitive historical filenames privately")
+          PY
+          chmod -R a+rX "$stage/blobs"
+          chmod a+x "$stage"
+          scanner=aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+          docker run --rm --cap-drop ALL --security-opt no-new-privileges -v "$stage/blobs:/input:ro" "$scanner" fs --scanners secret --format json --no-progress /input >"$stage/report.json"
+          python3 - "$stage/report.json" <<'PY'
+          import json,sys
+          report=json.load(open(sys.argv[1]))
+          count=sum(len(r.get("Secrets") or []) for r in report.get("Results",[]))
+          print("Secret findings (review privately):",count)
+          if count: raise SystemExit(1)
+          PY

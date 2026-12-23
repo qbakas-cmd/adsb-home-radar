@@ -1,4 +1,4 @@
-# IKAR1090 · 0.10.0 Public Beta 1
+# IKAR1090 · 0.10.0 Community Beta RC1
 
 **Domowa stacja obserwacji lotniczej** to lekki pulpit ruchu ADS-B z własnego odbiornika.
 Radar Live, PlaneSpotter, kolekcja z rankingami, Replay, Heatmap, analiza
@@ -15,7 +15,7 @@ zapisywane w lokalnej bazie SQLite.
 Wydanie [0.9.6](INTERNET-RADAR.md) dodaje Internet Radar. Zmiany [0.9.5.2](IKAR-0952.md) pozostają dostępne.
 
 Tryb LOCAL współpracuje z endpointem `aircraft.json` odbiornika readsb,
-tar1090 lub dump1090. Tryb INTERNET korzysta z adsb.lol. HYBRID jest planowany na 0.9.7.
+tar1090 lub dump1090. Tryb INTERNET korzysta z adsb.lol. HYBRID nie jest obsługiwany w RC1.
 
 Radar Live sprawdza trasę względem aktualnej obserwacji i odcinków między
 lotniskami. Wątpliwe wyniki pozostają w diagnostyce, a potwierdzenie wymaga
@@ -36,3 +36,7 @@ Panorama w SkyView jest ilustracją.
 - [Stability & Polish, MP3 i diagnostyka](STABILITY-0962.md)
 
 - [Visual & International · instalacja i tłumaczenia](VISUAL-INTERNATIONAL.md)
+
+## RC1
+
+[Audio Manager i kopie nagrań](../docs/AUDIO-MANAGER.md) · [Instrukcja PL](../docs/USER-PL.md) · [English guide](../docs/USER-EN.md). Nie publikuj portu w internecie.

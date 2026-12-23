@@ -1,0 +1,36 @@
+name: RC1 browser
+on:
+  push:
+    branches: [release/community-beta-rc1]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install browser and synthetic audio tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ikar-browser" --no-save playwright@1.62.1
+          "$RUNNER_TEMP/ikar-browser/node_modules/.bin/playwright" install --with-deps chromium
+          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          ffmpeg -v error -f lavfi -i 'sine=frequency=660:duration=1' -codec:a libmp3lame -y "$RUNNER_TEMP/tone.mp3"
+          mkdir -p "$RUNNER_TEMP/shots"
+      - name: Test kiosk, audio upload, playback and remove
+        working-directory: app
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/ikar-browser/node_modules"
+          export SHOTS="$RUNNER_TEMP/shots"
+          export MP3="$RUNNER_TEMP/tone.mp3"
+          node test_kiosk.cjs
+          node test_audio_browser.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: rc1-synthetic-browser-screenshots
+          path: ${{ runner.temp }}/shots/
+          if-no-files-found: warn
+          retention-days: 7

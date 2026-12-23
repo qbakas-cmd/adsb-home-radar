@@ -1,7 +1,7 @@
 name: Strict Docker permissions
 on:
   pull_request:
-    branches: [main, release/0.10.0-public-beta]
+    branches: [main, release/0.10.0-public-beta, release/community-beta-rc1]
     paths: ['app/**', '.github/workflows/strict-docker.yml']
 permissions:
   contents: read

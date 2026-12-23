@@ -1,0 +1,9 @@
+# Audio Manager • PL / EN
+
+Ustawienia → Dźwięki i alerty → Nagrania MP3. Wybierz PL albo EN, wgraj MP3 (maks. 4 MiB), podaj klucz stacji, odsłuchaj. Usunięcie własnego pliku odsłania nagranie z montowanego katalogu. Nie usuwa plików na hoście. Własne nagrania mają pierwszeństwo. Polskie nagrania mogą korzystać ze starszego katalogu /audio; EN nie korzysta z polskich plików.
+
+Settings → Sound and alerts → MP3 recordings. Choose PL or EN, upload an MP3 (max 4 MiB), enter station key and preview. Removing an override reveals the mounted recording if present. No host files are changed. Only MPEG Layer III files with complete frames are accepted (ID3v2 and trailing ID3v1 supported); structural validation is not full audio decoding. Free-format MP3 is unsupported. Convert a personal recording if rejected. Browser autoplay and quiet settings still apply.
+
+Store: /data/audio-overrides.sqlite (next to LOCAL history when using a custom database path), independent of LOCAL/INTERNET; 18 slots, fixed names, transactional updates. Older binaries ignore it. No restart needed. Existing /audio and RADAR_AUDIO_HOST stay read-only. API GET /api/audio and /audio/{name}.mp3 remain compatible, /audio/en/{name}.mp3 serves English. GET /api/audio-manager?lang=pl returns source states; POST requires station key as Bearer authorization. Uploads are never sent to any external service.
+
+Backup: install.sh backup includes audio-overrides.sqlite if present, with checksum and SQLite quick_check. Keep it private alongside both history databases, .env, overrides, and a separate host copy of mounted audio/branding. Rollback of image does not roll back data. Restore a verified copy to a stopped, separate project volume at the same path, mode 0600, owner UID/GID 10001, then validate; never replace an active database. Keep current data until restored copy is verified. Do not share recordings without rights.

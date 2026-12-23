@@ -1,6 +1,6 @@
-# IKAR1090 · 0.10.0 Public Beta 1
+# IKAR1090 · 0.10.0 Community Beta RC1
 
-**Kandydat do testów lokalnych / Local test candidate** · [Release checks](RELEASE-CHECKS.md)
+**Kandydat do recenzji – nieopublikowane wydanie / Review candidate – not released** · [RC1 checks](docs/RC1-GATE.md) · [PL](docs/USER-PL.md) · [EN](docs/USER-EN.md) · [Audio Manager](docs/AUDIO-MANAGER.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md)
 
 [Licencje i źródła / Third-party notices](app/static/THIRD-PARTY.txt) · [Dane krajów / Country data](app/COUNTRY-DATA.md)
 
@@ -14,10 +14,10 @@ No warranty. No grant to republish remote content.
 Linux, Git, Docker Engine, Compose v2, OpenSSL. Nowa instalacja na oddzielnym hoście. Nie uruchamiaj na istniejącym wolumenie. / Use a clean host and a new volume. Do not reuse a production volume.
 
 ```sh
-git clone --branch release/0.10.0-public-beta --single-branch https://github.com/qbakas-cmd/adsb-home-radar.git ikar-beta
+git clone --branch release/community-beta-rc1 --single-branch https://github.com/qbakas-cmd/adsb-home-radar.git ikar-beta
 cd ikar-beta/app
 mkdir -p audio/pl audio/en branding
-(umask 077; set -C; printf 'RADAR_SETUP_TOKEN=%s\nRADAR_IMAGE=ikar1090:0.10.0-beta.1\nRADAR_BIND=127.0.0.1\nRADAR_PORT=8093\n' "$(openssl rand -hex 32)" > .env)
+(umask 077; set -C; printf 'RADAR_SETUP_TOKEN=%s\nRADAR_IMAGE=ikar1090:0.10.0-rc.1\nRADAR_BIND=127.0.0.1\nRADAR_PORT=8093\n' "$(openssl rand -hex 32)" > .env)
 docker compose -p ikar010 config --quiet
 docker compose -p ikar010 up -d --build
 curl -fsS http://127.0.0.1:8093/health

@@ -1,0 +1,2 @@
+# Contributing / Współpraca
+Use the RC branch for review and separate branches for fixes. Keep existing API compatibility, and include small regression tests. Describe changes and cite source/licence of contributed assets. No private observations, credentials, recordings or third-party databases. Use synthetic fixtures. Run Python unittest and Node motion/i18n tests in app; run installer tests only on isolated Docker hosts. Respect the project's feature freeze; no Lite in RC1. Maintainer approval is required for release.

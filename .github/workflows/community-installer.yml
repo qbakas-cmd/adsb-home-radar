@@ -1,7 +1,7 @@
 name: Community installer
 on:
   push:
-    branches: [main, release/0.10.0-public-beta]
+    branches: [main, release/0.10.0-public-beta, release/community-beta-rc1]
     paths: ['app/**', '.github/workflows/community-installer.yml']
 permissions:
   contents: read
@@ -12,7 +12,7 @@ jobs:
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 18
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -22,3 +22,8 @@ jobs:
       - run: node --test app/test_radar_motion.mjs app/test_i18n.mjs
       - run: sh app/test_strict_docker.sh
       - run: sh app/test_community_installer.sh
+      - run: sh app/test_community_installer.sh
+        if: github.ref_name == 'release/community-beta-rc1'
+        env:
+          IKAR_PREVIOUS_COMMIT: cad734f5e9b7ef4cd523555c6b025234d090156d
+          IKAR_PREVIOUS_VERSION: 0.9.9-beta
