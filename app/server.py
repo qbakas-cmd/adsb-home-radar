@@ -117,9 +117,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"error":"Audio busy"},503)
                 return
             try:
-                self.write_audio()
+                result,code=self.write_audio()
             finally:
                 AUDIO_WRITE.release()
+            self.send_json(result,code)
             return
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -155,8 +156,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Invalid framing")
             size = int(lengths[0])
             if not 0 < size <= 4*((audio_manager.MAX_BYTES+2)//3)+512:
-                self.send_json({"error":"MP3 limit 4 MiB"},413)
-                return
+                return {"error":"MP3 limit 4 MiB"},413
             body = self.rfile.read(size)
             if len(body) != size:
                 raise ValueError("Incomplete body")
@@ -165,12 +165,10 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Invalid payload")
             result = audio_manager.modify(collector.DB,data)
         except (ValueError, RecursionError):
-            self.send_json({"error":"Invalid or unsupported MP3 / request"},400)
-            return
+            return {"error":"Invalid or unsupported MP3 / request"},400
         except (OSError, sqlite3.Error):
-            self.send_json({"error":"Audio storage unavailable"},503)
-            return
-        self.send_json(result)
+            return {"error":"Audio storage unavailable"},503
+        return result,200
 
     def handle_setup(self, data):
         if not station_config.authorized(data.get("token")):

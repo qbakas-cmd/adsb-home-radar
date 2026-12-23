@@ -252,7 +252,7 @@ export function options(root,signal){
         for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
         return btoa(binary);
     }
-    async function change(key,action,file){
+    async function changeRecording(key,action,file){
         if(busy||signal.aborted)return;
         const lang=settings.audioLanguage;
         lock(true);
@@ -279,8 +279,8 @@ export function options(root,signal){
         });
         const input=el(controls,"input");input.type="file";input.accept=".mp3,audio/mpeg";input.hidden=true;
         const upload=button(controls,tr("Wgraj MP3","Upload MP3"),()=>input.click());
-        input.onchange=()=>{const file=input.files[0];input.value="";if(file)void change(key,"upload",file);};
-        const remove=button(controls,tr("Usuń własne","Remove custom"),()=>{if(confirm(tr("Usunąć własne nagranie? Plik z katalogu /audio pozostanie.","Remove custom recording? The /audio file is preserved.")))void change(key,"delete");});
+        input.onchange=()=>{const file=input.files[0];input.value="";if(file)void changeRecording(key,"upload",file);};
+        const remove=button(controls,tr("Usuń własne","Remove custom"),()=>{if(confirm(tr("Usunąć własne nagranie? Plik z katalogu /audio pozostanie.","Remove custom recording? The /audio file is preserved.")))void changeRecording(key,"delete");});
         rows.set(key,{source:"missing",label:source,play,upload,remove});
     }
     select(recordings,"Język nagrań",[["pl","Polski"],["en","English"]],settings.audioLanguage,v=>{set("audioLanguage",v);loadAudio();});

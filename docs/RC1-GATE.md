@@ -9,3 +9,5 @@ Pending: native AMD64/ARM64 installer/update/rollback (including 0.9.9) and imag
 P0: rights confirmation for Beskidy illustrations, banner and exact airline marks (or neutral substitutes); review secret audit findings, final native tests, browser tests, migration and restore, privacy conditions. Owner must approve public release and default-branch plan. P1: real feed and 72 h LXC/Pi soak, CPU/RAM/disk, 1366×768 legibility, 10–200 aircraft, 50/250/500 MB DB, restart and offline; no fabricated measurements. Q-HUB endpoints retained but actual Q-HUB integration must pass on isolated station. P2: later feedback only; no Lite.
 
 Verdict: NO-GO for official publication pending CI, asset rights and owner review. GO for review of this isolated source candidate; not a claim of deployment readiness.
+
+First CI iteration found a JavaScript duplicate identifier and a request-semaphore release race. Both corrected before the second run; add syntax checks for every static JS module. Earlier history scan and both image audits succeeded, but final commit must pass again. Local JPG inspection: both Beskidy files decode, no EXIF tags; banner and rights remain pending.
