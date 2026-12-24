@@ -200,11 +200,13 @@ class Handler(BaseHTTPRequestHandler):
                     self.probe({**checked,"site":config.get("site")})
                 result=collector.save_configuration(config)
                 result=station_config.public(result)
-            self.send_json(result)
+            code=200
         except (ValueError,OSError) as error:
-            self.send_json({"error":str(error) if isinstance(error,ValueError) else "Brak połączenia z odbiornikiem"},400)
+            result={"error":str(error) if isinstance(error,ValueError) else "Brak połączenia z odbiornikiem"}
+            code=400
         finally:
             SETUP_QUERY.release()
+        self.send_json(result,code)
 
     @staticmethod
     def probe(data):
