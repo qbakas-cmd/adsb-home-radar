@@ -86,6 +86,22 @@ with closing(sqlite3.connect(source,uri=True)) as src, closing(sqlite3.connect(s
         docker exec "$container" rm -- "$internet_remote"
         (cd "$BACKUP" && sha256sum history-internet.sqlite > history-internet.sqlite.sha256 && sha256sum -c history-internet.sqlite.sha256)
     fi
+    if docker exec "$container" python -c 'from pathlib import Path; from collector import DB; raise SystemExit(not Path(DB).with_name("audio-overrides.sqlite").is_file())'; then
+        audio_remote="/data/$(basename "$BACKUP")-audio.sqlite"
+        docker exec "$container" python -c '
+from contextlib import closing
+from pathlib import Path
+import sqlite3,sys
+from collector import DB
+source=Path(DB).with_name("audio-overrides.sqlite").resolve().as_uri()+"?mode=ro"
+with closing(sqlite3.connect(source,uri=True)) as src, closing(sqlite3.connect(sys.argv[1])) as dst:
+    src.backup(dst,pages=128)
+    assert dst.execute("PRAGMA quick_check").fetchone()[0]=="ok"
+' "$audio_remote"
+        docker cp "$container:$audio_remote" "$BACKUP/audio-overrides.sqlite"
+        docker exec "$container" rm -- "$audio_remote"
+        (cd "$BACKUP" && sha256sum audio-overrides.sqlite > audio-overrides.sqlite.sha256 && sha256sum -c audio-overrides.sqlite.sha256)
+    fi
     (cd "$BACKUP" && sha256sum history.sqlite > history.sqlite.sha256 && sha256sum -c history.sqlite.sha256)
     PREVIOUS="adsb-flight-center:$(basename "$BACKUP")"
     docker image tag "$(docker inspect -f '{{.Image}}' "$container")" "$PREVIOUS"

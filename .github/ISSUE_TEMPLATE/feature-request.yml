@@ -1,0 +1,9 @@
+name: Feature request / Pomysł
+description: Feedback for future versions
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Use case and proposal
+    validations:
+      required: true

@@ -1,0 +1,7 @@
+# Privacy / Prywatność
+
+Data stays on the installation unless the operator chooses external services or exports. The app stores station location, configuration, aircraft observations, history, favorites, stats and custom audio in its local volume; browser preferences are stored locally. No new telemetry or account service in RC1. Unauthenticated reads include station and history data; restrict LAN access. Backups and resolved Compose can contain credentials. Do not share them. Remove custom audio in settings; delete history only with informed backup and independent operator procedures. Deleting a recording is logical deletion; SQLite backups and disk pages may retain older bytes.
+
+External services: browser OSM tiles can disclose IP and viewed region; INTERNET sends rounded location/radius to adsb.lol; optional metadata, photos, routes, weather, MQTT and manual update checks send requests to configured services, subject to their own terms. See [EXTERNAL-SOURCES](EXTERNAL-SOURCES.md). Local reception can function offline without those services. Private voice recordings are not distributed.
+
+PL: dane i ustawienia pozostają na stacji, poza wybranymi usługami zewnętrznymi. Nie publikuj eksportów, historii, współrzędnych, kluczy, adresu odbiornika ani nagrań. Zewnętrzni dostawcy mogą otrzymać IP, region lub identyfikatory samolotów. Administrator instalacji odpowiada za uprawnienia, retencję i dostęp. To opis zachowania programu, nie zapewnienie zgodności prawnej każdej instalacji.

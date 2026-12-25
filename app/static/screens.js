@@ -235,29 +235,69 @@ export function options(root,signal){
     number(playback,"Koniec godzin ciszy","quietTo",0,23);
     for(const key of ["military","rare","rescue","emergency","favorite"])toggle(alerts,voices[key],key);
     const result=small(recordings,"");result.setAttribute("role","status");
-    const samples=el(recordings,"div",undefined,"audio-grid");
+    const samples=el(recordings,"div",undefined,"audio-manager");
+    const tr=(pl,en)=>getLanguage()==="en"?en:pl;
+    let generation=0, busy=false;
+    const rows=new Map();
+    function lock(value){
+        busy=value;
+        for(const row of rows.values()){
+            row.play.disabled=value||row.source==="missing";
+            row.upload.disabled=value;
+            row.remove.disabled=value||row.source!=="custom";
+        }
+    }
+    function encode(buffer){
+        const bytes=new Uint8Array(buffer);let binary="";
+        for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
+        return btoa(binary);
+    }
+    async function changeRecording(key,action,file){
+        if(busy||signal.aborted)return;
+        const lang=settings.audioLanguage;
+        lock(true);
+        try{
+            const payload={lang,name:key,action};
+            if(action==="upload"){
+                if(!file||file.size<1||file.size>4*1024*1024)throw Error(tr("Limit 4 MiB","4 MiB limit"));
+                payload.data=encode(await file.arrayBuffer());
+            }
+            await post("/api/audio-manager",payload);
+            result.textContent=tr("Zapisano","Saved");
+        }catch(error){result.textContent=tr("Nie zapisano: ","Not saved: ")+error.message;}
+        finally{lock(false);await loadAudio();}
+    }
     for(const [key,name] of Object.entries(voices)){
-        const b=button(samples,name,async()=>{
-            b.disabled=true;result.textContent="Odtwarzanie · "+name;
-            try{await preview(key);result.textContent="Odtworzono · "+name;}
-            catch(error){result.textContent=error.message;}finally{b.disabled=false;}
+        const line=el(samples,"div",undefined,"audio-manager-row");
+        const label=el(line,"div");el(label,"strong",name);
+        const source=el(label,"small",tr("Sprawdzanie…","Checking…"),"muted");
+        const controls=el(line,"div",undefined,"audio-manager-controls");
+        const play=button(controls,tr("Odsłuch","Play"),async()=>{
+            if(busy)return;lock(true);
+            try{await preview(key);result.textContent=tr("Odtworzono","Played");}
+            catch(error){result.textContent=error.message;}finally{lock(false);}
         });
-        b.dataset.voice=key;b.disabled=true;
+        const input=el(controls,"input");input.type="file";input.accept=".mp3,audio/mpeg";input.hidden=true;
+        const upload=button(controls,tr("Wgraj MP3","Upload MP3"),()=>input.click());
+        input.onchange=()=>{const file=input.files[0];input.value="";if(file)void changeRecording(key,"upload",file);};
+        const remove=button(controls,tr("Usuń własne","Remove custom"),()=>{if(confirm(tr("Usunąć własne nagranie? Plik z katalogu /audio pozostanie.","Remove custom recording? The /audio file is preserved.")))void changeRecording(key,"delete");});
+        rows.set(key,{source:"missing",label:source,play,upload,remove});
     }
     select(recordings,"Język nagrań",[["pl","Polski"],["en","English"]],settings.audioLanguage,v=>{set("audioLanguage",v);loadAudio();});
-    function loadAudio(){
-    for(const item of samples.children)item.disabled=true;
-    const lang=settings.audioLanguage;
-    get("/api/audio?lang="+lang,signal).then(found=>{
-        if(lang!==settings.audioLanguage)return;
-        for(const item of samples.children){item.disabled=!found.includes(item.dataset.voice);item.title=item.disabled?"Plik niedostępny":"Nagranie lokalne";
-            item.textContent=voices[item.dataset.voice]+(item.disabled?" · brak pliku":" · odtwórz");}
-        if(!found.length&&lang==="en")result.textContent=message("Brak angielskiego pakietu. Użyj pakietu polskiego.");
-        else if(!found.length)small(recordings,"Ustaw RADAR_AUDIO_HOST=/opt/adsb/audio w .env istniejącej instalacji. Kontener musi móc odczytać MP3 jako UID 10001.");
-        if(found.length||lang==="pl")result.textContent=found.length+" / 9 dostępnych nagrań";
-    }).catch(()=>{});
+    async function loadAudio(){
+        const current=++generation,lang=settings.audioLanguage;
+        try{
+            const found=await get("/api/audio-manager?lang="+lang,signal);
+            if(current!==generation||signal.aborted)return;
+            for(const [key,row] of rows){
+                row.source=found[key]||"missing";
+                row.label.textContent=row.source==="custom"?tr("Własne nagranie","Custom recording"):row.source==="compatibility"?tr("Katalog /audio","Mounted /audio"):tr("Brak nagrania","No recording");
+            }
+            lock(busy);
+            if(!result.textContent)result.textContent=Object.values(found).filter(x=>x!=="missing").length+" / 9";
+        }catch(error){if(!signal.aborted)result.textContent=tr("Nie można odczytać MP3","Cannot load recordings");}
     }
-    loadAudio();
+    lock(false);loadAudio();
     const kiosk=category("Kiosk i wygaszacz","▣");
     button(kiosk,"Włącz wygaszacz teraz",()=>state.previewSaver?.());
     button(kiosk,"Pełny ekran",()=>document.getElementById("fullscreen").click());

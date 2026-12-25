@@ -1,5 +1,7 @@
 """Same-origin API and static files for ADS-B Home Radar."""
 import json
+import sqlite3
+import audio_manager
 import mimetypes
 import os
 import re
@@ -37,7 +39,8 @@ MAP_CACHE = OrderedDict()
 ROUTES = flight_routes.configured()
 
 
-AUDIO_NAMES=("military","rare","rescue","emergency","favorite","startup","offline","online","test")
+AUDIO_NAMES=audio_manager.NAMES
+AUDIO_WRITE=threading.BoundedSemaphore(1)
 
 
 def audio_path(name, language="pl"):
@@ -93,7 +96,8 @@ class Handler(BaseHTTPRequestHandler):
                    "/api/import": operations.import_frame, "/api/collector-rules": collection.save_rules}
         action = actions.get(self.path)
         setup_action = self.path in ("/api/setup/test","/api/setup/save","/api/setup/export")
-        if action is None and not setup_action:
+        audio_action = self.path == "/api/audio-manager"
+        if action is None and not setup_action and not audio_action:
             self.send_error(404)
             return
         if self.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
@@ -107,6 +111,16 @@ class Handler(BaseHTTPRequestHandler):
                 return
         if self.headers.get_content_type() != "application/json":
             self.send_error(415)
+            return
+        if audio_action:
+            if not AUDIO_WRITE.acquire(blocking=False):
+                self.send_json({"error":"Audio busy"},503)
+                return
+            try:
+                result,code=self.write_audio()
+            finally:
+                AUDIO_WRITE.release()
+            self.send_json(result,code)
             return
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -134,6 +148,27 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"error": "Nieprawidłowe dane lub format importu"}, 400)
             return
         self.send_json(result)
+
+    def write_audio(self):
+        try:
+            lengths = self.headers.get_all("Content-Length", [])
+            if len(lengths) != 1 or self.headers.get("Transfer-Encoding"):
+                raise ValueError("Invalid framing")
+            size = int(lengths[0])
+            if not 0 < size <= 4*((audio_manager.MAX_BYTES+2)//3)+512:
+                return {"error":"MP3 limit 4 MiB"},413
+            body = self.rfile.read(size)
+            if len(body) != size:
+                raise ValueError("Incomplete body")
+            data = json.loads(body)
+            if not isinstance(data,dict):
+                raise ValueError("Invalid payload")
+            result = audio_manager.modify(collector.DB,data)
+        except (ValueError, RecursionError):
+            return {"error":"Invalid or unsupported MP3 / request"},400
+        except (OSError, sqlite3.Error):
+            return {"error":"Audio storage unavailable"},503
+        return result,200
 
     def handle_setup(self, data):
         if not station_config.authorized(data.get("token")):
@@ -165,11 +200,13 @@ class Handler(BaseHTTPRequestHandler):
                     self.probe({**checked,"site":config.get("site")})
                 result=collector.save_configuration(config)
                 result=station_config.public(result)
-            self.send_json(result)
+            code=200
         except (ValueError,OSError) as error:
-            self.send_json({"error":str(error) if isinstance(error,ValueError) else "Brak połączenia z odbiornikiem"},400)
+            result={"error":str(error) if isinstance(error,ValueError) else "Brak połączenia z odbiornikiem"}
+            code=400
         finally:
             SETUP_QUERY.release()
+        self.send_json(result,code)
 
     @staticmethod
     def probe(data):
@@ -207,6 +244,14 @@ class Handler(BaseHTTPRequestHandler):
         elif re.fullmatch(r"/static/[a-z0-9-]+\.(js|css|svg|jpg)", path):
             filename = STATIC / path.rsplit("/", 1)[1]
         elif (recording:=re.fullmatch(r"/audio/(?:(pl|en)/)?([a-z]+)\.mp3",path)) and recording[2] in AUDIO_NAMES:
+            try:
+                override=audio_manager.read(collector.DB,recording[1] or "pl",recording[2])
+            except (OSError,ValueError,sqlite3.Error):
+                self.send_json({"error":"Audio storage unavailable"},503)
+                return
+            if override is not None:
+                self.send_bytes(override,"audio/mpeg")
+                return
             filename=audio_path(recording[2],recording[1] or "pl")
         if filename is not None:
             if filename.is_symlink() or (path.startswith("/audio/") and not playable(filename)) or not filename.is_file() or filename.stat().st_size > 4 * 1024 * 1024:
@@ -308,12 +353,18 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/coverage":
             with closing(connect()) as db:
                 result = operations.coverage(db)
-        elif path == "/api/audio":
+        elif path in ("/api/audio","/api/audio-manager"):
             language=parse_qs(url.query).get("lang",["pl"])[0]
             if language not in ("pl","en"):
                 self.send_json({"error":"Nieznany język nagrań"},400)
                 return
-            result=[key for key in AUDIO_NAMES if playable(audio_path(key,language))]
+            try:
+                custom=audio_manager.names(collector.DB,language)
+            except (OSError,ValueError,sqlite3.Error):
+                self.send_json({"error":"Audio storage unavailable"},503)
+                return
+            sources={key: "custom" if key in custom else "compatibility" if playable(audio_path(key,language)) else "missing" for key in AUDIO_NAMES}
+            result=[key for key in AUDIO_NAMES if sources[key]!="missing"] if path=="/api/audio" else sources
         elif path=="/api/days":
             with closing(connect()) as db, db:
                 result=[dict(r) for r in db.execute("SELECT day,count(*) AS aircraft FROM daily GROUP BY day ORDER BY day DESC LIMIT 90")]

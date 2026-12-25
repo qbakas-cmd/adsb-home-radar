@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0-rc.1 (draft)
+
+- Station-key protected MP3 upload, replace, preview and removal for PL/EN. Existing mounted files are preserved.
+- Separate transactional recording store, online backup and compatibility with legacy audio endpoints.
+- Bilingual guides, privacy/security policy, rights inventory and issue templates.
+- No Lite mode, Internet Radar changes or production deployment.
+
+
 ## Unreleased: community preview
 
 - Introduced full-screen ADS-B radar and selectable display range.

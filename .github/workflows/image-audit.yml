@@ -1,7 +1,7 @@
 name: Candidate image audit
 on:
   push:
-    branches: [release/0.10.0-public-beta]
+    branches: [release/0.10.0-public-beta, release/community-beta-rc1]
     paths: ['app/**', '.github/workflows/image-audit.yml']
 permissions:
   contents: read
@@ -18,7 +18,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
       - name: Build native image without publishing
@@ -51,7 +51,7 @@ jobs:
           print("COMPONENTS",len(json.load(open("results/sbom.json"))["components"]))
           PY
           sha256sum results/*.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: audit-${{ matrix.arch }}
           path: results/

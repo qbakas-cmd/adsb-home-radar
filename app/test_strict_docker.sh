@@ -26,9 +26,9 @@ assert os.geteuid() == 10001
 for attempt in range(60):
     try:
         with urllib.request.urlopen("http://127.0.0.1:8090/health",timeout=1) as response:
-            assert json.load(response)["version"] == "0.10.0-beta.1"
+            assert json.load(response)["version"] == "0.10.0-rc.1"
         with urllib.request.urlopen("http://127.0.0.1:8090/",timeout=1) as response:
-            assert b"0.10.0 Public Beta 1" in response.read()
+            assert b"0.10.0 Community Beta RC1" in response.read()
         break
     except urllib.error.URLError:
         time.sleep(.25)
