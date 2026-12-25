@@ -10,7 +10,7 @@ Combined program GPL-2.0-or-later; author-owned contributions also MIT. Preserve
 | Type designators | CC0 |
 | Natural Earth geometry | public domain |
 | LOT wordmark | Exact bundled SVG matches Wikimedia Commons `File:LOT Polish Airlines wordmark.svg` by file size (1,756 bytes) and dimensions (500 × 169); Commons identifies source as lot.com, author as Polskie Linie Lotnicze LOT S.A., and marks the simple wordmark public domain. Trademark restrictions may still apply. |
-| Ryanair logo | Exact bundled SVG matches Wikimedia Commons `File:Ryanair logo.svg` by file size (4,508 bytes) and dimensions (344 × 59); Commons identifies it as a simple text/logo image in the public domain. Trademark restrictions may still apply. |
+| Ryanair logo | Exact bundled SVG matches Wikimedia Commons `File:Ryanair logo.svg` by file size (4,508 bytes) and dimensions (430 × 74); Commons identifies it as a simple text/logo image in the public domain. Trademark restrictions may still apply. |
 | easyJet logo | Exact bundled SVG matches Wikimedia Commons `File:EasyJet logo.svg` by file size (6,367 bytes) and dimensions (512 × 115); Commons identifies it as a simple text logo in the public domain. Trademark restrictions may still apply. |
 | Beskidy JPGs and root banner | Maintainer confirmed publication rights on 2026-12-24; retain. |
 | User audio | not supplied; operator is responsible for rights |
