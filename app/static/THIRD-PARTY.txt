@@ -28,7 +28,7 @@ and public-domain copyright status checked against the exact Wikimedia Commons
 file records on 2026-12-25; bundled file sizes and dimensions match:
 - LOT Polish Airlines wordmark (1,756 bytes; 500 × 169):
   https://commons.wikimedia.org/wiki/File:LOT_Polish_Airlines_wordmark.svg
-- Ryanair logo (4,508 bytes; 344 × 59):
+- Ryanair logo (4,508 bytes; 430 × 74):
   https://commons.wikimedia.org/wiki/File:Ryanair_logo.svg
 - easyJet logo (6,367 bytes; 512 × 115):
   https://commons.wikimedia.org/wiki/File:EasyJet_logo.svg
