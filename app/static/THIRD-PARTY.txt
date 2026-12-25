@@ -23,10 +23,20 @@ https://github.com/eclipse-paho/paho.mqtt.python/tree/v2.1.0
 See installed paho_mqtt-2.1.0.dist-info/licenses/LICENSE.txt.
 Python and Alpine packages retain their upstream terms.
 
-Airline identification only. Trademark rights reserved.
-https://commons.wikimedia.org/wiki/File:LOT_Polish_Airlines_wordmark.svg
-https://commons.wikimedia.org/wiki/File:Ryanair_logo.svg
-https://commons.wikimedia.org/wiki/File:EasyJet_logo.svg
+Airline identification only. Trademark rights reserved. Bundled SVG provenance
+and public-domain copyright status checked against the exact Wikimedia Commons
+file records on 2026-12-25; bundled file sizes and dimensions match:
+- LOT Polish Airlines wordmark (1,756 bytes; 500 × 169):
+  https://commons.wikimedia.org/wiki/File:LOT_Polish_Airlines_wordmark.svg
+- Ryanair logo (4,508 bytes; 344 × 59):
+  https://commons.wikimedia.org/wiki/File:Ryanair_logo.svg
+- easyJet logo (6,367 bytes; 512 × 115):
+  https://commons.wikimedia.org/wiki/File:EasyJet_logo.svg
+Commons identifies these simple wordmarks/logos as public domain but warns
+that trademark restrictions may still apply. Their use is solely referential;
+IKAR1090 is independent and not affiliated with, sponsored or endorsed by
+the operators. This is not blanket worldwide trademark clearance.
+No new marks without review.
 
 Network services, not bundled datasets / Usługi zewnętrzne
 OpenStreetMap contributors https://www.openstreetmap.org/copyright
