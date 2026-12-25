@@ -1,6 +1,6 @@
 # IKAR1090 · 0.10.0 Community Beta RC1
 
-**Kandydat do recenzji – nieopublikowane wydanie / Review candidate – not released** · [RC1 checks](docs/RC1-GATE.md) · [PL](docs/USER-PL.md) · [EN](docs/USER-EN.md) · [Audio Manager](docs/AUDIO-MANAGER.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md)
+**Community Preview RC1 – testy społecznościowe / community testing preview; not a stable release** · [Instrukcje testerów / Tester guide](docs/COMMUNITY-PREVIEW.md) · [RC1 checks](docs/RC1-GATE.md) · [PL](docs/USER-PL.md) · [EN](docs/USER-EN.md) · [Audio Manager](docs/AUDIO-MANAGER.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md)
 
 [Licencje i źródła / Third-party notices](app/static/THIRD-PARTY.txt) · [Dane krajów / Country data](app/COUNTRY-DATA.md)
 
